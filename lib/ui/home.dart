@@ -193,6 +193,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   /// True while the floating quick switcher overlays the editor.
   bool _quickSwitcherOpen = false;
+
+  /// Scroll controller of the mobile note list. It lives in the state so the
+  /// offset survives the list↔editor swap and can be restored on return.
+  final ScrollController _mobileList = ScrollController();
+
+  /// Offset remembered right before the editor replaces the mobile list, or
+  /// null when the next list render should start from the top (fresh list,
+  /// or after a vault/filter/folder/search change).
+  double? _mobileListRestoreOffset;
   final _find = TextEditingController();
   late final FocusNode _findFocus = FocusNode(onKeyEvent: _findKeyEvent);
   bool _finding = false;
@@ -1070,6 +1079,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _findFocus.dispose();
     _spanSize.dispose();
     _spanSizeFocus.dispose();
+    _mobileList.dispose();
     _raw?.dispose();
     super.dispose();
   }
@@ -1128,8 +1138,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (mounted) {
       FocusScope.of(context).unfocus();
       setState(() => _mobileEditor = false);
+      _restoreMobileListOffset();
     }
   });
+
+  /// Remembers the mobile list offset just before the editor replaces it.
+  void _rememberMobileListOffset() {
+    if (!_mobileList.hasClients) return;
+    _mobileListRestoreOffset = _mobileList.offset;
+  }
+
+  /// Restores the remembered mobile list offset after the editor closes,
+  /// clamped to the current scroll extent (the list may have gained or lost
+  /// notes since it was scrolled).
+  void _restoreMobileListOffset() {
+    final target = _mobileListRestoreOffset;
+    _mobileListRestoreOffset = null;
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_mobileList.hasClients) return;
+      _mobileList.jumpTo(
+        target.clamp(0.0, _mobileList.position.maxScrollExtent),
+      );
+    });
+  }
+
+  /// Leaves the phone editor slot after the open note was removed (permanently
+  /// deleted), when no other tab took over the editor. The other close paths
+  /// (`_returnToList`, back, TopPullDismiss, trash/hide/delete) do the same:
+  /// without it the list is visible while `_mobileEditor` still hides the
+  /// bottom navigation, keeps intercepting system back and skips the offset
+  /// restore.
+  void _leaveMobileEditorAfterRemoval() {
+    if (!mounted || _selected != null || !_mobileEditor) return;
+    setState(() => _mobileEditor = false);
+    _restoreMobileListOffset();
+  }
 
   void _changed() {
     if (_loading || _selected == null) return;
@@ -1367,6 +1411,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         (!note.hidden ||
             _hiddenAvailable && _hiddenNotes.containsKey(note.id))) {
       if (note.hidden) repo.hiddenActivity();
+      _rememberMobileListOffset();
       setState(() {
         _load(note);
         _mobileEditor = true;
@@ -1429,6 +1474,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       final epoch = _hiddenEpoch;
       final note = await repo.createHiddenNote(_vaultId!);
       if (!mounted || !_hiddenAvailable || epoch != _hiddenEpoch) return;
+      _rememberMobileListOffset();
       setState(() {
         _search.clear();
         _hiddenNotes[note.id] = note;
@@ -1467,8 +1513,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       note = filled;
     }
     if (mounted) {
+      // Opening a new note may switch the list context (`_filter`/`_folder`
+      // are reset below). Only the same list is worth returning to; when the
+      // context changes the list is rebuilt from the top, so a remembered
+      // offset from the previous list would land on an unrelated fragment.
+      final nextFilter = journal ? 'Dziennik' : 'Wszystkie';
+      if (_filter == nextFilter && _folder == null) {
+        _rememberMobileListOffset();
+      } else {
+        _mobileListRestoreOffset = null;
+      }
       setState(() {
-        _filter = journal ? 'Dziennik' : 'Wszystkie';
+        _filter = nextFilter;
         _folder = null;
         _load(note);
         _mobileEditor = true;
@@ -1860,6 +1916,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _dropTab(note.id);
       if (wasSelected && _selected == null) _mobileEditor = false;
     });
+    if (!_mobileEditor) _restoreMobileListOffset();
   }
 
   Future<void> _hideNote(Note note) async {
@@ -1895,6 +1952,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           _dropTab(note.id);
           if (wasSelected && _selected == null) _mobileEditor = false;
         });
+        if (!_mobileEditor) _restoreMobileListOffset();
       }
     }
     if (!mounted) return;
@@ -1928,6 +1986,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         _clearEditor();
         _mobileEditor = false;
       });
+      _restoreMobileListOffset();
     }
   }
 
@@ -2863,6 +2922,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         await repo.purgeNote(current);
         await _closeTab(current.id);
         if (mounted) setState(() {});
+        _leaveMobileEditorAfterRemoval();
         return;
       }
       Note changed = current;
@@ -3514,6 +3574,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   setState(() => _focus = false);
                 } else if (mobile) {
                   setState(() => _mobileEditor = false);
+                  _restoreMobileListOffset();
                 }
               },
             },
@@ -5469,6 +5530,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     ),
                   )
                 : ListView.builder(
+                    key: mobile
+                        ? ValueKey(
+                            'mobile-note-list-$_vaultId-$_filter-$_folder-$_query',
+                          )
+                        : null,
+                    controller: mobile ? _mobileList : null,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: EdgeInsets.symmetric(
@@ -6954,6 +7021,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           )) {
             await repo.purgeNote(note);
             await _closeTab(note.id);
+            _leaveMobileEditorAfterRemoval();
           }
         }
         if (v == 'hide') await _hideNote(_selected!);
