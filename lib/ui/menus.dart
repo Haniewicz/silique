@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import '../l10n/app_language.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:livemd_flutter/livemd_flutter.dart';
 
 import 'theme.dart';
@@ -276,7 +279,7 @@ Widget siliqueSelectionToolbar(
   List<ContextMenuButtonItem> items,
 ) => SiliqueSelectionToolbar(anchors: anchors, buttonItems: items);
 
-class SiliqueSelectionToolbar extends StatelessWidget {
+class SiliqueSelectionToolbar extends StatefulWidget {
   const SiliqueSelectionToolbar({
     super.key,
     required this.anchors,
@@ -293,6 +296,59 @@ class SiliqueSelectionToolbar extends StatelessWidget {
   static const double _screenPadding = 8.0;
   static const double _contentDistanceAbove = 8.0;
 
+  /// Conservative lower bound on the full menu height (each [SiliqueMenuRow]
+  /// has a 48px minHeight plus the 16px [SiliqueMenuSurface] padding), used
+  /// only to decide whether hiding the keyboard would release useful room.
+  static double _estimateFullHeight(int itemCount) => itemCount * 48.0 + 16.0;
+
+  /// Free space below which a side no longer fits a usable menu (one full row
+  /// plus the surface padding). A narrower card would be an unusable sliver,
+  /// so the degenerate case below takes the whole visible band instead.
+  static const double _minUsableHeight = 48.0 + 16.0;
+
+  @override
+  State<SiliqueSelectionToolbar> createState() =>
+      _SiliqueSelectionToolbarState();
+}
+
+class _SiliqueSelectionToolbarState extends State<SiliqueSelectionToolbar> {
+  /// Whether hiding the software keyboard was requested. Held on the [State]
+  /// (not rebuilt in-place) so it survives overlay rebuilds triggered by the
+  /// viewInsets change and cannot re-hide in a loop.
+  bool _keyboardHidden = false;
+
+  /// Whether the hide request actually reached the platform. Only then may the
+  /// toolbar restore the keyboard on dispose: an unmount before the scheduled
+  /// callback leaves the keyboard visible, so restoring would be our mistake.
+  bool _hideSent = false;
+
+  @override
+  void dispose() {
+    if (_hideSent) {
+      // Restore the keyboard only because we hid it ourselves. The platform
+      // channel may already be tearing down while the overlay is removed, so
+      // a rejected request must not surface as an unhandled async error.
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show').ignore();
+    }
+    super.dispose();
+  }
+
+  void _scheduleHideKeyboard() {
+    if (_keyboardHidden) {
+      return;
+    }
+    _keyboardHidden = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _hideSent = true;
+      // A failed hide leaves the selection menu usable (the card simply keeps
+      // the tighter side budget), so the error is deliberately swallowed.
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     Localizations.localeOf(context);
@@ -301,77 +357,110 @@ class SiliqueSelectionToolbar extends StatelessWidget {
     final paddingTop = media.padding.top;
     final viewportHeight = media.size.height;
 
-    // The visible bottom edge of the viewport: the keyboard (viewInsets)
-    // carves area out of the bottom. The toolbar must stay entirely above
-    // this line with its _screenPadding margin.
-    final visibleBottom =
-        viewportHeight - viewInsetsBottom - _screenPadding;
+    const double pad = SiliqueSelectionToolbar._screenPadding;
+    const double gap = SiliqueSelectionToolbar._contentDistanceAbove;
 
-    // Anchors in screen coordinates.
-    final anchorAbove =
-        anchors.primaryAnchor - const Offset(0, _contentDistanceAbove);
-    final anchorBelowScreen =
-        (anchors.secondaryAnchor ?? anchors.primaryAnchor) +
-        const Offset(0, TextSelectionToolbar.kHandleSize - 2);
+    // Visible vertical band the card may occupy; the keyboard (viewInsets)
+    // carves area out of the bottom, and each edge is inset by the padding.
+    final double visibleTop = paddingTop + pad;
+    final double visibleBottom = viewportHeight - viewInsetsBottom - pad;
 
-    // Clamp the below-anchor to the visible area so the delegate never tries
-    // to position the card beyond the keyboard.
-    final anchorBelow = Offset(
-      anchorBelowScreen.dx,
-      anchorBelowScreen.dy.clamp(0.0, visibleBottom),
+    // The selection's vertical extent, in screen coordinates. In Flutter
+    // 3.47.7 `TextSelectionToolbarAnchors.fromSelection` always orders them
+    // top -> bottom (primary = selectionRect.top, secondary = bottom), but the
+    // min/max keeps the card off the text even if a caller or a future SDK
+    // hands the pair over in the other order.
+    final double primaryY = widget.anchors.primaryAnchor.dy;
+    final double secondaryY = widget.anchors.secondaryAnchor?.dy ?? primaryY;
+    final double selectionTop = math.min(primaryY, secondaryY);
+    final double selectionBottom = math.max(primaryY, secondaryY);
+    // A caret still yields a one-glyph-high interval (both anchors are set),
+    // so this is mostly true; only primary-only anchors (secondary tap) or an
+    // empty selection rect fall back to the whole-band branch below.
+    final bool hasSelection = selectionTop < selectionBottom;
+
+    // Clamp the selection into the visible band so a selection that already
+    // lies under the keyboard positions the card inside the visible area.
+    final double effTop = selectionTop.clamp(visibleTop, visibleBottom);
+    final double effBottom = selectionBottom.clamp(visibleTop, visibleBottom);
+
+    final double availableAbove = effTop - gap - visibleTop;
+    final double availableBelow = visibleBottom - effBottom - gap;
+
+    // Hide the keyboard only when it actually blocks useful room and only
+    // once, so the hide -> inset-change -> rebuild cycle cannot loop.
+    final double bestRoom = math.max(availableAbove, availableBelow);
+    if (viewInsetsBottom > 0 &&
+        !_keyboardHidden &&
+        bestRoom <
+            SiliqueSelectionToolbar._estimateFullHeight(
+              widget.buttonItems.length,
+            )) {
+      _scheduleHideKeyboard();
+    }
+
+    final bool placeAbove = availableAbove >= availableBelow;
+
+    // A text interval must stay fully visible: cap the card to the chosen
+    // side's free space (it scrolls) so it can never cross the selection. When
+    // there is no interval to protect (primary-only anchor from a secondary
+    // tap) the card may use the whole visible band, matching the previous
+    // full-menu behavior.
+    final double bandHeight = math.max(0.0, visibleBottom - visibleTop);
+    final double sideRoom = math.max(
+      0.0,
+      placeAbove ? availableAbove : availableBelow,
     );
+    // Degenerate case: a selection taller than the visible band (a multi-screen
+    // drag selection, or one still clamped under the keyboard) leaves no
+    // usable room on either side. A card clipped to that sliver would be
+    // invisible and unusable, so it takes the whole visible band and may
+    // partly cover the selection — the only situation where that is allowed;
+    // every other case keeps the card entirely above or below the text.
+    final bool usefulSide =
+        hasSelection && sideRoom >= SiliqueSelectionToolbar._minUsableHeight;
+    final double cardMaxHeight = usefulSide ? sideRoom : bandHeight;
 
-    final topMargin = paddingTop + _screenPadding;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        _screenPadding,
-        topMargin,
-        _screenPadding,
-        _screenPadding,
+    return CustomSingleChildLayout(
+      delegate: _VisibleAreaToolbarDelegate(
+        anchorX: widget.anchors.primaryAnchor.dx,
+        effTop: effTop,
+        effBottom: effBottom,
+        visibleTop: visibleTop,
+        visibleBottom: visibleBottom,
+        gap: gap,
+        placeAbove: placeAbove,
       ),
-      child: CustomSingleChildLayout(
-        delegate: _VisibleAreaToolbarDelegate(
-          anchorAbove: anchorAbove -
-              Offset(_screenPadding, topMargin),
-          anchorBelow: anchorBelow -
-              Offset(_screenPadding, topMargin),
-          visibleBottom:
-              visibleBottom - topMargin,
-        ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: cardMaxHeight),
         child: SiliqueMenuSurface(
           child: SizedBox(
             width: 250,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: visibleBottom - topMargin,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final item in buttonItems)
-                      SiliqueMenuRow(
-                        icon: switch (item.type) {
-                          ContextMenuButtonType.cut => Icons.content_cut,
-                          ContextMenuButtonType.copy => Icons.copy_outlined,
-                          ContextMenuButtonType.paste =>
-                            Icons.content_paste_outlined,
-                          ContextMenuButtonType.selectAll => Icons.select_all,
-                          ContextMenuButtonType.delete => Icons.delete_outline,
-                          _ => Icons.text_fields,
-                        },
-                        enabled: item.onPressed != null,
-                        onTap: item.onPressed,
-                        child: Text(
-                          AdaptiveTextSelectionToolbar.getButtonLabel(
-                            context,
-                            item,
-                          ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in widget.buttonItems)
+                    SiliqueMenuRow(
+                      icon: switch (item.type) {
+                        ContextMenuButtonType.cut => Icons.content_cut,
+                        ContextMenuButtonType.copy => Icons.copy_outlined,
+                        ContextMenuButtonType.paste =>
+                          Icons.content_paste_outlined,
+                        ContextMenuButtonType.selectAll => Icons.select_all,
+                        ContextMenuButtonType.delete => Icons.delete_outline,
+                        _ => Icons.text_fields,
+                      },
+                      enabled: item.onPressed != null,
+                      onTap: item.onPressed,
+                      child: Text(
+                        AdaptiveTextSelectionToolbar.getButtonLabel(
+                          context,
+                          item,
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -382,18 +471,26 @@ class SiliqueSelectionToolbar extends StatelessWidget {
 }
 
 /// A [SingleChildLayoutDelegate] that positions the selection toolbar card
-/// above or below the anchor, always clamped within the visible viewport
-/// (avoiding the software keyboard area).
+/// entirely above the top of the selection or below its bottom, always clamped
+/// within the visible viewport (avoiding the software keyboard area).
 class _VisibleAreaToolbarDelegate extends SingleChildLayoutDelegate {
   const _VisibleAreaToolbarDelegate({
-    required this.anchorAbove,
-    required this.anchorBelow,
+    required this.anchorX,
+    required this.effTop,
+    required this.effBottom,
+    required this.visibleTop,
     required this.visibleBottom,
+    required this.gap,
+    required this.placeAbove,
   });
 
-  final Offset anchorAbove;
-  final Offset anchorBelow;
+  final double anchorX;
+  final double effTop;
+  final double effBottom;
+  final double visibleTop;
   final double visibleBottom;
+  final double gap;
+  final bool placeAbove;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
@@ -402,54 +499,44 @@ class _VisibleAreaToolbarDelegate extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    // The available Y range: from _screenPadding to visibleBottom - childHeight,
-    // leaving a _screenPadding margin at both ends.
-    const double pad = SiliqueSelectionToolbar._screenPadding;
-    final double maxY = (visibleBottom - childSize.height - pad)
-        .clamp(0.0, size.height);
-    final double minY = pad.clamp(0.0, maxY);
-
-    // Decide side: if there's more room above the anchor or the card doesn't
-    // fit below, put the card above the anchor; otherwise below.
-    final bool fitsBelow =
-        anchorBelow.dy + childSize.height + pad <= visibleBottom;
-    final bool fitsAbove =
-        anchorAbove.dy - childSize.height - pad >= 0.0;
-
-    // Use the side with more room when both fit; prefer below when neither
-    // fits (the clamp handles the rest).
-    double y;
-    if (fitsAbove && fitsBelow) {
-      final roomAbove = anchorAbove.dy - pad;
-      final roomBelow = visibleBottom - anchorBelow.dy - pad;
-      y = roomAbove >= roomBelow
-          ? anchorAbove.dy - childSize.height - pad
-          : anchorBelow.dy + pad;
-    } else if (fitsAbove) {
-      y = anchorAbove.dy - childSize.height - pad;
-    } else if (fitsBelow) {
-      y = anchorBelow.dy + pad;
+    final double y;
+    if (placeAbove) {
+      y = effTop - gap - childSize.height;
     } else {
-      // Neither fits perfectly: put above and let clamp fix it.
-      y = anchorAbove.dy - childSize.height - pad;
+      y = effBottom + gap;
     }
 
-    y = y.clamp(minY, maxY);
+    // Keep the card inside the visible band. For a text interval the child
+    // height is already capped to the chosen side's free space, so this clamp
+    // cannot push the card onto the selection; for the whole-band branch
+    // (primary-only anchors / the degenerate fallback) it only keeps the menu
+    // on screen.
+    final double minY = visibleTop;
+    final double maxY = math.max(minY, visibleBottom - childSize.height);
+    final double clampedY = y.clamp(minY, maxY);
 
-    // Horizontal: clamp to screen padding on both sides.
-    final double x = (anchorAbove.dx - childSize.width / 2).clamp(
-      pad,
-      size.width - childSize.width - pad,
+    // Horizontal: center on the selection, clamped to screen padding. The
+    // upper bound is floored at the lower one so a viewport narrower than the
+    // card cannot make clamp throw.
+    final double minX = SiliqueSelectionToolbar._screenPadding;
+    final double maxX = math.max(
+      minX,
+      size.width - childSize.width - SiliqueSelectionToolbar._screenPadding,
     );
+    final double x = (anchorX - childSize.width / 2).clamp(minX, maxX);
 
-    return Offset(x, y);
+    return Offset(x, clampedY);
   }
 
   @override
   bool shouldRelayout(_VisibleAreaToolbarDelegate oldDelegate) {
-    return anchorAbove != oldDelegate.anchorAbove ||
-        anchorBelow != oldDelegate.anchorBelow ||
-        visibleBottom != oldDelegate.visibleBottom;
+    return anchorX != oldDelegate.anchorX ||
+        effTop != oldDelegate.effTop ||
+        effBottom != oldDelegate.effBottom ||
+        visibleTop != oldDelegate.visibleTop ||
+        visibleBottom != oldDelegate.visibleBottom ||
+        gap != oldDelegate.gap ||
+        placeAbove != oldDelegate.placeAbove;
   }
 }
 
