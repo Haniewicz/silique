@@ -1,0 +1,169 @@
+# Publikacja Silique w Google Play
+
+Stan na 2026-12-07. Dotyczy aplikacji Androida z tożsamością `pl.silique.app`
+i usuniętym wewnętrznym auto-aktualizatorem (aktualizacje tylko z Play — patrz
+[migration-android-package.md](migration-android-package.md)).
+
+## Co już jest w repo
+
+- `applicationId = "pl.silique.app"` i `namespace` — **nazwa pakietu jest
+  trwała** w Play, więc nie zmieniaj jej po pierwszym uploadzie.
+- Workflow **`android-play.yml`** w `Haniewicz/silique-releases`: buduje podpisany
+  AAB z podanego SHA, weryfikuje certyfikat (`2021902e…3467996e`), pakiet,
+  `versionCode` i `versionName` (pinned bundletool 1.18.1), publikuje artefakt
+  `silique-play-aab`. Nie publikuje wydania i nie dotyka kanałów aktualizacji.
+- Polityka prywatności: <https://haniewicz.github.io/silique-privacy/>
+  (źródło: `Haniewicz/silique-privacy`; **przed zgłoszeniem uzupełnić e-mail**).
+- Tożsamość podpisu: ten sam keystore co dla APK (`keyAlias=nova-notes`,
+  certyfikat `2021902e8c43d5c10059c9f0458ed8c1ac94fce86a488f7b46d0b0eb3467996e`).
+  Sekrety: `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`,
+  `ANDROID_KEY_PASSWORD` w `silique-releases`.
+
+## 1. Konto deweloperskie (właściciel)
+
+1. <https://play.google.com/console> → załóż konto **osobiste**, opłać $25,
+   przejdź weryfikację tożsamości (zwykle 1–3 dni), włącz 2FA.
+2. Nazwa dewelopera jest publiczna (np. „Kamil Haniewicz"). Adres e-mail konta
+   będzie widoczny dla Google, nie w sklepie; osobny e-mail kontaktowy podaj
+   w listingu.
+3. Konto osobiste utworzone po 2023-11-13 wymaga **12 testerów opt-in przez
+   14 kolejnych dni** w closed testing, zanim dostaniesz produkcję
+   (<https://support.google.com/googleplay/android-developer/answer/14151465>).
+
+## 2. Utworzenie aplikacji
+
+- Play Console → **Create app**:
+  - nazwa: `Silique` (≤30 znaków; można zmienić później),
+  - **package name: `pl.silique.app`** (nieodwracalne; sprawdź, czy konsola
+    przyjmuje — jeśli nazwa jest zajęta, zatrzymaj się),
+  - język domyślny: polski, typ: aplikacja,
+  - **free** (zmiana free→paid jest niemożliwa),
+  - e-mail kontaktowy, deklaracje, akceptacja Play App Signing.
+
+## 3. Klucz podpisu (Play App Signing)
+
+W pierwszym release step jest sekcja **App signing**. Rekomendacja: **własny,
+istniejący klucz jako app signing key**, żeby certyfikat w Play był ten sam co
+w APK z GitHuba (aktualizacje między kanałami i zgodność podpisów).
+
+1. W konsoli: **Change app signing key → Export and upload** (opcja „Use an
+   existing key from a Java keystore"). Konsola poda komendę `pepk.jar` z
+   `--encryptionkey=...` (jednorazowy klucz sesji).
+2. Wykonaj na maszynie z keystore (Mac właściciela, plik `silique-release.jks`
+   kopiowany z sekretów lub z `~/.local/share/silique-signing/`):
+   ```sh
+   java -jar pepk.jar --keystore=silique-release.jks --alias=nova-notes \
+     --output=app-signing.zip --include-signing-cert \
+     --encryptionkey=<klucz z konsoli>
+   ```
+   Wgraj `app-signing.zip`. **Nie zgaduj aliasu** — potwierdź `keytool -list`.
+3. AAB podpisujesz tym samym keystore (Play pozwala użyć klucza app signing jako
+   upload key; opcjonalnie wygeneruj później osobny upload key i dodaj go do
+   sekretów CI — wtedy buduj AAB nowym kluczem).
+4. **Kopia klucza jest warunkiem życia aplikacji**: utrata własnego app signing
+   key = brak możliwości aktualizacji. Alternatywa: pozwól Google wygenerować
+   klucz, a do dystrybucji poza sklepem pobieraj podpisany universal APK z
+   Play Console (wtedy zmienia się proces kanału GitHub — decyzja właściciela).
+5. Jeśli keystore zgubisz/kradzież: **upload key** da się zresetować, własny
+   app signing key — nie.
+
+## 4. Budowanie AAB
+
+Z commita, który ma być opublikowany (pełny 40-hex SHA obecny w
+`Haniewicz/silique`):
+
+```sh
+gh workflow run android-play.yml -R Haniewicz/silique-releases \
+  -f source_ref=<PEŁNY_SHA>
+# opcjonalnie drugi upload z wyższym versionCode:
+# gh workflow run android-play.yml -R Haniewicz/silique-releases \
+#   -f source_ref=<PEŁNY_SHA> -f build_number=78
+gh run list -R Haniewicz/silique-releases --workflow android-play.yml --limit 3
+gh run download <RUN_ID> -R Haniewicz/silique-releases -n silique-play-aab
+```
+
+Workflow w podsumowaniu runu podaje `package`, `versionCode`, `versionName`,
+SHA-256 certyfikatu i SHA-256 bundle'a. Artefakt: `app-release.aab`.
+
+Ograniczenia Play: `versionCode` musi rosnąć przy każdym uploadzie; pierwszy
+upload może mieć build 77 (obecny), następne 78, 79… `versionName` nie musi
+rosnąć, ale trzymamy go spójnie z wydaniami GitHub.
+
+Weryfikacja lokalna (opcjonalna, na maszynie z keystore):
+
+```sh
+flutter build appbundle --release           # android/key.properties musi istnieć
+B=build/app/outputs/bundle/release/app-release.aab
+keytool -printcert -jarfile "$B" | grep SHA256
+java -jar bundletool-all-1.18.1.jar dump manifest --bundle "$B" --module base | grep -E 'package=|versionCode|versionName'
+```
+
+## 5. Upload i tory testowe
+
+1. **Internal testing** (od razu): Test and release → Testing → Internal testing
+   → Create new release → wgraj AAB → dodaj testerów (e-maile) → Roll out.
+   Internal testing nie liczy się do wymogu 12 testerów.
+2. **Closed testing**: 12 testerów, opt-in **nieprzerwanie 14 dni**. Zmiana
+   testera/opt-out resetuje licznik. Po 14 dniach: Dashboard → **Apply for
+   production** (pytania o testy, urządzenia, gotowość; odpowiedzi warto
+   przygotować z sekcji 7).
+3. **Production**: Create release → AAB → staged rollout (np. 10% → 100%).
+   Review zwykle ≤7 dni. Rollout można wstrzymać (Halt rollout).
+
+## 6. App content (deklaracje)
+
+- **Privacy policy**: `https://haniewicz.github.io/silique-privacy/`
+  (uzupełnij najpierw e-mail w `index.html`).
+- **Ads**: „No, my app does not contain ads".
+- **Data safety** (wersja bez publicznego serwera dewelopera): aplikacja
+  **nie zbiera** danych użytkownika i nie udostępnia ich deweloperowi; dane
+  notatek są lokalne i szyfrowane; synchronizacja opcjonalna wyłącznie
+  z serwerem użytkownika (deweloper jej nie odbiera). Brak analityki, reklam,
+  crash-SDK. Jeżeli kiedykolwiek uruchomisz publiczny serwer z rejestracją
+  e-mail — **zaktualizuj politykę i Data safety** (e-mail = dane osobowe;
+  potrzebne też usuwanie konta).
+- **Sign-in details**: nie dotyczy (aplikacja działa bez konta).
+- **Target audience**: grupy 13+ (nie zaznaczaj poniżej 13 — Families policy);
+  **content rating**: ankieta IARC → kategoria Productivity/Utility, brak
+  treści wrażliwych → zwykle „Everyone"/PEGI 3.
+- **Government/news/health/financial features**: nie.
+- **Permissions**: po usunięciu auto-aktualizatora nie ma wrażliwych uprawnień;
+  ewentualne ostrzeżenia Play (np. 16 KB page size) obsłuż zgodnie z raportem
+  pre-launch.
+
+## 7. Store listing
+
+| Element | PL | EN |
+| --- | --- | --- |
+| Tytuł (≤30) | `Silique — prywatne notatki` | `Silique — private notes` |
+| Krótki opis (≤80) | `Zaszyfrowane notatki Markdown z synchronizacją z Twoim serwerem.` | `Encrypted Markdown notes with optional sync to your own server.` |
+| Pełny opis (≤4000) | patrz `play/listing-pl.md` | patrz `play/listing-en.md` |
+
+Grafiki: ikona **512×512** PNG, feature graphic **1024×500**, **2–8 zrzutów
+z telefonu** (PNG/JPEG, 16:9 lub 9:16, 320–3840 px). Zrzuty muszą pokazywać
+realny interfejs (lista notatek, edytor, menu zaznaczenia, Ustawienia,
+synchronizacja). Nie dodawaj tekstu „wkrótce" ani fałszywych funkcji.
+
+## 8. Checklista przed pierwszym uploadem
+
+- [ ] konto zweryfikowane, $25 opłacone
+- [ ] aplikacja utworzona z `pl.silique.app` (konsola przyjęła nazwę)
+- [ ] polityka prywatności publiczna, z uzupełnionym e-mailem
+- [ ] app signing key = istniejący keystore (`keytool -list` potwierdza alias)
+- [ ] AAB z workflow, cert `2021902e…`, `versionCode` = 77
+- [ ] store listing PL+EN, ikona, feature graphic, zrzuty
+- [ ] Data safety / content rating / target audience wypełnione
+- [ ] internal testing: instalacja z Play na jednym urządzeniu
+- [ ] closed testing: 12 testerów, start licznika 14 dni
+- [ ] production access → staged rollout
+
+## 9. Po publikacji
+
+- Android aktualizuje się **tylko z Play**; kanał APK z GitHuba zostaje dla
+  sideloadu (bez auto-aktualizacji).
+- Nowe wydanie: bump `pubspec.yaml` (build rośnie) → merge `dev`→`main` →
+  workflow AAB → upload do Play (lub `-f build_number=` dla dodatkowego uploadu
+  tego samego SHA).
+- Rollback: wstrzymaj rollout; poprawka = nowy, wyższy `versionCode`.
+- Nie usuwaj aplikacji z konsoli, żeby „zacząć od nowa" — nazwa pakietu
+  przepada bezpowrotnie.
