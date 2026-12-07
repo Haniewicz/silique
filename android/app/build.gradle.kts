@@ -21,9 +21,11 @@ android {
     }
 
     defaultConfig {
-        // Application ID must equal the namespace so the app installs as one package.
-        // Changed 2026-12-07 to `pl.silique.app` (owner decision): a fresh install
-        // under the new identity; see docs/migration-android-package.md.
+        // One published identity for the Play listing: applicationId is kept equal
+        // to the namespace on purpose. They are independent Gradle settings, so
+        // equality here is a convention, not an install requirement. Changed
+        // 2026-12-07 from the previous product's leftover id (owner decision):
+        // a fresh install under the new id; see docs/migration-android-package.md.
         applicationId = "pl.silique.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.

@@ -2,10 +2,6 @@ package pl.silique.app
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.StandardMethodCodec
-import java.nio.ByteBuffer
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -59,19 +55,4 @@ class NativeMessageLanguageTest {
         }
     }
 
-    private class Messenger : BinaryMessenger {
-        private val handlers = mutableMapOf<String, BinaryMessenger.BinaryMessageHandler>()
-        override fun send(channel: String, message: ByteBuffer?) {}
-        override fun send(channel: String, message: ByteBuffer?, callback: BinaryMessenger.BinaryReply?) {}
-        override fun setMessageHandler(channel: String, handler: BinaryMessenger.BinaryMessageHandler?) {
-            if (handler == null) handlers.remove(channel) else handlers[channel] = handler
-        }
-        fun call(channel: String, method: String, arguments: Any? = null): Any? {
-            val handler = handlers[channel] ?: error("Missing MethodChannel: $channel")
-            var reply: ByteBuffer? = null
-            handler.onMessage(StandardMethodCodec.INSTANCE.encodeMethodCall(MethodCall(method, arguments)).apply { flip() }) { reply = it }
-            assertNotNull("MethodChannel must reply", reply)
-            return StandardMethodCodec.INSTANCE.decodeEnvelope(reply!!.apply { flip() })
-        }
-    }
 }

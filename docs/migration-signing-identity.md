@@ -13,7 +13,8 @@ Android `Nova Notes` — świadoma decyzja, nie przeoczenie.
 | Keystore i pin Androida (`CN=Nova Notes`, alias `nova-notes`) | bez zmian |
 | SHA-256 certyfikatu Androida `2021902e…996e` | bez zmian |
 | `SUPublicEDKey` (Ed25519 aktualizatora Sparkle) | bez zmian |
-| Bundle id `pl.novanotes.novaNotes` / `pl.novanotes.nova_notes` | bez zmian |
+| Bundle id macOS `pl.novanotes.novaNotes` | bez zmian |
+| Android applicationId | zmieniony 2026-12-07 na `pl.silique.app`; podpis bez zmian ([migration-android-package.md](migration-android-package.md)) |
 | Katalog danych `Nova Notes` i `/.well-known/nova-notes` | bez zmian |
 | Sekrety `ANDROID_*` (keystore BASE64, store/key password) | bez zmian |
 
@@ -51,7 +52,9 @@ wyprowadzany automatycznie z pliku `.crt`.
 Rotacja klucza podpisu zmienia `cdhash`/designated requirement, więc
 `codesign --verify --deep --strict` starej i nowej paczki nie będą tożsame.
 Właściciel akceptuje **jednorazową ręczną reinstalację wyłącznie na macOS**
-— Android nie wymaga żadnej akcji użytkowników.
+— Android nie wymaga żadnej akcji użytkowników. (Dotyczy wyłącznie tożsamości
+podpisu; zmiana identyfikatora pakietu Androida z 2026-12-07 to osobna migracja
+— patrz [migration-android-package.md](migration-android-package.md).)
 
 1. Zamknij Silique.
 2. Pobierz nowy `Silique-WERSJA-macOS.dmg`, otwórz i przeciągnij `Silique.app`
