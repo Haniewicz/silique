@@ -1,5 +1,6 @@
-// Moving the store (Settings, also on Android) must keep keys, database,
-// Markdown mirrors and pending revisions, and must never overwrite data.
+// Moving the store (Settings, also on Android) must keep keys, database and
+// pending revisions, and must never overwrite data. Notes are sealed locally,
+// so there is no plaintext Markdown copy to carry over any more.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +13,7 @@ import 'core_test.dart' show MemoryKeys, TestCrypto;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('moving the store keeps keys, notes and markdown mirrors', () async {
+  test('moving the store keeps keys and notes without plaintext mirrors', () async {
     final remembered = <String>[];
     debugStorageAccess = remembered.add;
     addTearDown(() => debugStorageAccess = null);
@@ -36,8 +37,11 @@ void main() {
       note.copyWith(title: 'Notatka', body: 'treść do przeniesienia'),
     );
 
-    final mirror = File('$source/markdown/${vault.id}/${note.id}.md');
-    expect(mirror.existsSync(), true);
+    // No plaintext mirror is written for any vault any more.
+    expect(
+      File('$source/markdown/${vault.id}/${note.id}.md').existsSync(),
+      false,
+    );
     expect(File('$source/silique.sqlite').existsSync(), true);
 
     // The Android Settings flow uses the same picker: chosen folder -> Silique
@@ -57,9 +61,8 @@ void main() {
     expect(NativeStorage.recordedRoot(support.path), destination);
     expect(File('$destination/silique.sqlite').existsSync(), true);
     expect(
-      File('$destination/markdown/${vault.id}/${note.id}.md')
-          .readAsStringSync(),
-      contains('treść do przeniesienia'),
+      File('$destination/markdown/${vault.id}/${note.id}.md').existsSync(),
+      false,
     );
     // The previous copy stays as a recovery source.
     expect(File('$source/silique.sqlite').existsSync(), true);

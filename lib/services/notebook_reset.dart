@@ -318,14 +318,12 @@ extension NotebookReset on Notebook {
     // Materialise the copies and point each rewritten note at its new head.
     for (final c in copyWrites) {
       await _document(c.note, [c.revision.id]);
-      await _mirror(c.note);
     }
     for (final entry in documentHeads.entries) {
       final note = notes[vault.id]?[entry.key] ??
           await _localDocument(vault, entry.key);
       if (note != null) {
         await _document(note, entry.value);
-        await _mirror(note);
       }
     }
 

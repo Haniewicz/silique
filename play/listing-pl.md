@@ -9,7 +9,7 @@ Silique — prywatne notatki
 ## Krótki opis (≤80)
 
 ```
-Prywatne notatki Markdown z opcjonalną synchronizacją z Twoim serwerem.
+Zaszyfrowane notatki Markdown z opcjonalną synchronizacją z Twoim serwerem.
 ```
 
 ## Pełny opis (≤4000)
@@ -20,8 +20,8 @@ Silique to prywatny notatnik Markdown, w którym notatki są szyfrowane na Twoim
 BEZ KONTA I BEZ CHMURY
 Zacznij pisać od razu — bez rejestracji, bez profilu, bez reklam. Notatki zostają na urządzeniu i nie są wysyłane do nas ani do żadnego dostawcy chmury.
 
-PRYWATNOŚĆ I SZYFROWANIE
-Notatki trzymamy w prywatnej pamięci aplikacji — bez chmury i bez wysyłania do nas. Możesz dodatkowo ustawić hasło notatnika: wtedy treść notatek, ukryte notatki i obrazy są szyfrowane na urządzeniu (AEAD), a klucze zostają w systemowym magazynie kluczy (Android Keystore). Synchronizacja z Twoim serwerem jest szyfrowana end-to-end — serwer nie odczyta treści notatek.
+SZYFROWANIE NA URZĄDZENIU
+Treść każdej notatki (tytuł, tekst, tagi, folder) jest szyfrowana na urządzeniu szyfrowaniem AEAD. Klucze zostają w systemowym magazynie kluczy (Android Keystore), a aplikacja nie zapisuje jawnych plików z notatkami. Możesz dodatkowo ustawić hasło notatnika — wtedy po restarcie trzeba je podać, a notatki ukryte i obrazy mają osobną warstwę szyfrowania. Synchronizacja z Twoim serwerem jest szyfrowana end-to-end — serwer nie odczyta treści notatek.
 
 NOTATKI, KTÓRE ROZUMIESZ
 • Markdown z podglądem: nagłówki, listy, pogrubienie, cytaty, obrazy
@@ -34,7 +34,7 @@ NOTATKI, KTÓRE ROZUMIESZ
 • Jasny i ciemny motyw, ustawienia wyglądu
 
 SYNCHRONIZACJA — TYLKO TAM, GDZIE CHCESZ
-Synchronizacja jest opcjonalna i działa z serwerem, który sam wskażesz (np. własnym). Serwer widzi zaszyfrowaną treść notatek oraz techniczne metadane potrzebne do synchronizacji (identyfikatory, czasy, rozmiary); nie może odczytać treści. Możesz używać aplikacji całkowicie offline.
+Synchronizacja jest opcjonalna i działa z serwerem, który sam wskażesz (np. własnym). Serwer widzi wyłącznie zaszyfrowaną treść notatek oraz techniczne metadane potrzebne do synchronizacji (identyfikatory, czasy, rozmiary); nie może odczytać treści. Możesz używać aplikacji całkowicie offline.
 
 PRYWATNOŚĆ
 • brak reklam, analityki i trackerów

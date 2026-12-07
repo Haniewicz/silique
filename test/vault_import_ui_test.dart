@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:silique/core/models.dart';
 import 'package:silique/main.dart';
 import 'package:silique/services/notebook.dart';
 import 'package:silique/storage/native_storage.dart';
@@ -37,8 +36,6 @@ class _Source implements VaultImportSource {
 
 class _Storage extends NativeStorage {
   _Storage(super.root);
-  @override
-  Future<void> mirror(Note note) async {}
 }
 
 void main() {

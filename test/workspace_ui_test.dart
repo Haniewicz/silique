@@ -20,8 +20,6 @@ import 'core_test.dart' show MemoryKeys, TestCrypto;
 
 class _QuietStorage extends NativeStorage {
   _QuietStorage(super.root);
-  @override
-  Future<void> mirror(Note note) async {}
 }
 
 /// Counts spans that paint a background, i.e. real search highlights.

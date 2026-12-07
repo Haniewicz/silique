@@ -16,26 +16,34 @@ import 'core_test.dart' show MemoryKeys, TestCrypto;
 
 class ReviewUiStorage extends NativeStorage {
   ReviewUiStorage(super.root);
+}
+
+/// Delays one sealing operation so a test can hold a save in flight. Sealing is
+/// the async step inside every note commit, so this replaces the former
+/// Markdown-mirror gate without pretending a removed feature still exists.
+class GatedCrypto extends TestCrypto {
   Completer<void>? gate;
   Completer<void>? entered;
   @override
-  Future<void> mirror(Note note) async {
+  Future<String> seal(List<int> key, String plaintext, String context) async {
     final waiting = gate;
     if (waiting != null) {
       gate = null;
       entered?.complete();
       await waiting.future;
     }
+    return super.seal(key, plaintext, context);
   }
 }
 
 void main() {
-  Future<({Notebook repo, Note note})> seed() async {
+  Future<({Notebook repo, Note note, GatedCrypto crypto})> seed() async {
     final temp = Directory.systemTemp.createTempSync('silique-review-ui-');
+    final crypto = GatedCrypto();
     final repo = Notebook(
       storage: ReviewUiStorage(temp.path),
       keys: MemoryKeys(),
-      crypto: TestCrypto(),
+      crypto: crypto,
     );
     await repo.initialize();
     await repo.createVault('Review');
@@ -48,7 +56,7 @@ void main() {
       await repo.storage.close();
       temp.deleteSync(recursive: true);
     });
-    return (repo: repo, note: repo.notes[v.id]![note.id]!);
+    return (repo: repo, note: repo.notes[v.id]![note.id]!, crypto: crypto);
   }
 
   Future<void> mount(
@@ -97,14 +105,14 @@ void main() {
     (tester) async {
       final data = (await tester.runAsync(seed))!;
       await mount(tester, data.repo);
-      final storage = data.repo.storage as ReviewUiStorage;
+      final crypto = data.crypto;
       late Completer<void> gate;
       late Completer<void> entered;
       await tester.runAsync(() async {
         gate = Completer<void>();
         entered = Completer<void>();
-        storage.gate = gate;
-        storage.entered = entered;
+        crypto.gate = gate;
+        crypto.entered = entered;
       });
       await tester.enterText(find.byKey(const Key('note-title')), 'First save');
       late Future<void> saving;
@@ -125,9 +133,11 @@ void main() {
         data.repo.notes[data.note.vaultId]![data.note.id]!.title,
         'Last keystrokes before update',
       );
+      // The stored document is sealed: the latest title exists in memory and in
+      // the sealed payload, never as readable text in the local database.
       expect(
         data.repo.storage.documents(data.note.vaultId)[data.note.id],
-        contains('Last keystrokes before update'),
+        isNot(contains('Last keystrokes before update')),
       );
       await tester.pumpWidget(const SizedBox());
     },

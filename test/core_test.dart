@@ -93,9 +93,17 @@ void main() {
     final same = await repo.createNote(standard.id, journalDate: '2026-10-19');
     expect(n.id, same.id);
     await repo.save(n.copyWith(body: 'saved offline'));
+    // Notes are sealed locally: no plaintext Markdown mirror exists any more and
+    // the database row carries no readable body.
     expect(
-      File('${dir.path}/markdown/${standard.id}/${n.id}.md').readAsStringSync(),
-      contains('saved offline'),
+      File('${dir.path}/markdown/${standard.id}/${n.id}.md').existsSync(),
+      false,
+    );
+    expect(
+      (repo.storage as NativeStorage).db
+          .select('SELECT data FROM documents WHERE vault_id=?', [standard.id])
+          .single['data'],
+      isNot(contains('saved offline')),
     );
     final recovery = await repo.createVault(
       'SECRET_VAULT_NAME',

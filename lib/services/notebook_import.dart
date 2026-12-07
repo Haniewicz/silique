@@ -159,9 +159,11 @@ extension NotebookImport on Notebook {
         ...note.toJson(),
         '_heads': [revision.id],
       });
-      final document = vault.protected
-          ? await crypto.seal(key, plain, 'silique:2:local-note:$vaultId:$id')
-          : plain;
+      final document = await crypto.seal(
+        key,
+        plain,
+        'silique:2:local-note:$vaultId:$id',
+      );
       prepared.add((note: note, revision: revision, document: document));
       onProgress?.call(prepared.length, plan.notes.length);
     }
@@ -213,9 +215,6 @@ extension NotebookImport on Notebook {
     for (final item in prepared) {
       notes.putIfAbsent(vaultId, () => {})[item.note.id] = item.note;
       _knownHeads['$vaultId:${item.note.id}'] = [item.revision.id];
-    }
-    for (final item in prepared) {
-      await _mirror(item.note);
     }
     return VaultImportResult(
       prepared.map((p) => p.note).toList(),

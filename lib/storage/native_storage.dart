@@ -1464,29 +1464,21 @@ class NativeStorage implements NoteStorage {
   }
 
   @override
-  Future<void> mirror(Note note) async {
-    _requireWritable(note.vaultId);
-    // IDs, rather than untrusted user titles/paths, form all filesystem paths.
-    if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(note.id) ||
-        !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(note.vaultId)) {
-      throw const FormatException('Invalid note identifier');
+  /// Removes the legacy plaintext Markdown mirror tree.
+  ///
+  /// Older versions wrote an unencrypted `.md` copy of every note of an
+  /// unprotected vault. The mirror is gone from newer clients, so this cleanup
+  /// runs once at startup and never follows a symlink out of the app directory.
+  Future<void> removeMarkdownMirrors() async {
+    final directory = Directory('$root/markdown');
+    final type = FileSystemEntity.typeSync(directory.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return;
+    if (type != FileSystemEntityType.directory) return;
+    try {
+      directory.deleteSync(recursive: true);
+    } catch (_) {
+      // Best effort: a mirror that cannot be removed changes nothing else.
     }
-    final directory = Directory('$root/markdown/${note.vaultId}');
-    await directory.create(recursive: true);
-    _requireWritable(note.vaultId);
-    final target = File('${directory.path}/${note.id}.md');
-    if (note.deleted) {
-      if (await target.exists()) await target.delete();
-      return;
-    }
-    final temporary = File('${target.path}.tmp');
-    await temporary.writeAsString(
-      '# ${note.title}\n\n${note.body}',
-      flush: true,
-    );
-    _requireWritable(note.vaultId);
-    if (Platform.isWindows && await target.exists()) await target.delete();
-    await temporary.rename(target.path);
   }
 
   @override

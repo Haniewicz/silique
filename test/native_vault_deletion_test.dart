@@ -431,8 +431,6 @@ void main() {
 
   test('pending intent rejects every scoped writer until cancelled', () async {
     storage.putDocument(target, 'note', 'before');
-    final acceptedMirror = storage.mirror(note(target));
-    await acceptedMirror; // Domain drains accepted work BEFORE begin intent.
     await storage.beginVaultDeletion(target, 'remote-pending');
     for (final writer in writers(storage, target)) {
       await expectLater(Future.sync(writer), throwsStateError);
@@ -515,7 +513,6 @@ List<Future<void> Function()> writers(NativeStorage storage, String id) => [
   () async => storage.putBatch(id, {'id': 'batch'}),
   () async => storage.acknowledge(id, ['revision']),
   () async => storage.setCursor(id, 55),
-  () => storage.mirror(note(id)),
   () => storage.eraseNote(id, 'note', hiddenDocument: 'stale'),
   () async =>
       storage.putImageAsset(id, 'note', 'asset', 'manifest', uploaded: false),
@@ -557,8 +554,10 @@ Future<void> populate(NativeStorage storage, String id) async {
     storage.putImageAsset(ns, 'note', 'asset', 'manifest', uploaded: true);
     storage.putImageChunk(ns, 'asset', 0, 'uploaded-$ns');
   }
-  await storage.mirror(note(id));
-  File('${storage.root}/markdown/$id/interrupted.md.tmp')
+  final legacy = Directory('${storage.root}/markdown/$id')
+    ..createSync(recursive: true);
+  File('${legacy.path}/note.md').writeAsStringSync('# legacy plaintext mirror');
+  File('${legacy.path}/interrupted.md.tmp')
       .writeAsStringSync('partial-mirror');
   final nested = Directory('${storage.root}/markdown/$id/nested')..createSync();
   File('${nested.path}/orphan').writeAsStringSync('orphan-mirror');

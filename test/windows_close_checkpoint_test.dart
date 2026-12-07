@@ -84,7 +84,8 @@ void main() {
       );
       expect(
         storage.documents(note.vaultId)[note.id],
-        contains('Last edit at close'),
+        isNot(contains('Last edit at close')),
+        reason: 'note documents are sealed at rest',
       );
       expect(
         File('${dir.path}/silique.sqlite-wal').lengthSync(),

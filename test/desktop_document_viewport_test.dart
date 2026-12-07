@@ -250,6 +250,9 @@ void main() {
           repo.notes[hidden.vaultId]!.containsKey(hidden.id),
     );
     expect(tester.takeException(), isNull);
+    // The folder picker keeps a 1 s disposal timer; flush it before the framework
+    // checks for pending timers.
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpWidget(const SizedBox());
   });
 }

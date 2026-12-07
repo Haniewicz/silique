@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
-import 'package:silique/core/models.dart';
 import 'package:silique/services/notebook.dart';
 import 'package:silique/storage/native_storage.dart';
 import 'package:silique/storage/native_window.dart';
@@ -23,8 +22,6 @@ class _Storage extends NativeStorage {
     super.putDocument(vaultId, noteId, document);
   }
 
-  @override
-  Future<void> mirror(Note note) async {}
 }
 
 class _Notebook extends Notebook {

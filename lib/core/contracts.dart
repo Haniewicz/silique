@@ -46,6 +46,9 @@ abstract interface class NoteStorage {
   void putVault(Vault vault);
   Map<String, String> documents(String vaultId);
   void putDocument(String vaultId, String noteId, String document);
+
+  /// Removes the legacy plaintext Markdown mirror tree, if a workspace still has one.
+  Future<void> removeMarkdownMirrors();
   void removeDocument(String vaultId, String noteId);
   List<Revision> revisions(String vaultId, {String? noteId});
   void putRevision(Revision revision, {bool pending = false});
@@ -107,7 +110,6 @@ abstract interface class NoteStorage {
   Future<void> markInterruptedOperations();
 
   void atomic(void Function() operation);
-  Future<void> mirror(Note note);
   Future<void> eraseNote(
     String vaultId,
     String noteId, {

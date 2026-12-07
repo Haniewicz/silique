@@ -46,8 +46,9 @@ void main() {
       final support = Directory('${temp.path}/support')..createSync();
       final root = Directory('${temp.path}/User chosen vaults')..createSync();
       final storage = NativeStorage(root.path);
-      // Mirrors now require a live parent identity: a stale post-delete note
-      // must not create an orphan Markdown directory.
+      // A legacy workspace may still hold Markdown files from older clients;
+      // choosing that location must keep them untouched (the app stops writing
+      // such plaintext copies itself, but never deletes user files on reopen).
       storage.putVault(
         Vault(
           id: 'vault',
@@ -58,15 +59,9 @@ void main() {
           metadata: '',
         ),
       );
-      await storage.mirror(
-        Note(
-          id: 'note',
-          vaultId: 'vault',
-          title: 'Test',
-          body: 'keep',
-          updatedAt: DateTime.now(),
-        ),
-      );
+      File('${root.path}/markdown/vault/note.md')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('# Test\n\nkeep');
       await storage.close();
       File('${support.path}/silique-location.txt').writeAsStringSync(root.path);
       expect(NativeStorage.resolveRoot(support.path), root.path);

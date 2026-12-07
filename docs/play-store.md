@@ -73,6 +73,19 @@ w APK z GitHuba (aktualizacje między kanałami i zgodność podpisów).
    nieodwracalny. Certyfikat jest ważny do 2054-03-06 (Play nie wymaga rotacji
    przed 2033).
 
+## Model szyfrowania (stan po 2026-12-07)
+
+- Każda notatka (tytuł, treść, tagi, folder) jest szyfrowana lokalnie AEAD
+  kluczem notatnika; klucz jest opakowany kluczem urządzenia w systemowym
+  magazynie kluczy. Notatniki z dodatkowym hasłem wymagają hasła po restarcie,
+  pozostałe odblokowują się automatycznie przez systemowy magazyn.
+- Aplikacja nie zapisuje już jawnych plików `.md`; starsze kopie lustrzane są
+  usuwane przy pierwszym uruchomieniu nowej wersji, a jawne dokumenty z
+  poprzednich wersji są przepieczętowywane przy pierwszym odblokowaniu.
+- Synchronizacja jest szyfrowana end-to-end (serwer widzi techniczne metadane).
+- Ustawienia interfejsu (skróty, motyw) nie są notatkami i mogą być zapisane
+  lokalnie jawnie.
+
 ## 3a. Push zatwierdzonych commitów (wymagane)
 
 Workflow checkoutuje źródło z **publicznego** `Haniewicz/silique` i podaje pełny
@@ -154,11 +167,10 @@ java -jar bundletool-all-1.18.1.jar dump manifest --bundle "$B" --module base | 
 - **Link do polityki w aplikacji**: Play wymaga polityki w listingu; dla
   aplikacji z deklaracjami danych warto dodać też link w Ustawieniach
   (obecnie brak — zadanie do backlogu).
-- **Data safety — szyfrowanie**: w tej aplikacji lokalne notatniki **bez hasła
-  nie są szyfrowane** (sandbox OS), hasło notatnika szyfruje treść/obrazy,
-  a synchronizacja jest szyfrowana end-to-end. Odpowiadaj zgodnie z tym stanem;
-  przy pytaniu „encrypted in transit" dotyczy to sync (HTTPS), nie danych
-  lokalnych.
+- **Data safety — szyfrowanie**: notatki są szyfrowane na urządzeniu (AEAD,
+  klucz w systemowym magazynie kluczy), a synchronizacja jest szyfrowana
+  end-to-end. Deweloper nie zbiera danych; „encrypted in transit" dotyczy
+  wyłącznie ruchu do serwera wskazanego przez użytkownika (HTTPS).
 - **Government/news/health/financial features**: nie.
 - **Permissions**: po usunięciu auto-aktualizatora nie ma wrażliwych uprawnień;
   ewentualne ostrzeżenia Play (np. 16 KB page size) obsłuż zgodnie z raportem

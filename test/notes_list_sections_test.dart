@@ -12,8 +12,6 @@ import 'core_test.dart' show MemoryKeys, TestCrypto;
 
 class ListStorage extends NativeStorage {
   ListStorage(super.root);
-  @override
-  Future<void> mirror(Note note) async {}
 }
 
 Future<Notebook> seedList(WidgetTester tester) async {

@@ -297,7 +297,6 @@ class Notebook {
   void _notifySyncStatus() {
     if (!_syncStatusChanged.isClosed) _syncStatusChanged.add(null);
   }
-  String? mirrorWarning;
   List<Vault> get vaults => storage.vaults().map((v) {
     // The protected name in storage is a fixed redaction marker, not user data.
     // Translate only this display projection; toJson keeps its legacy wire value.
@@ -359,6 +358,7 @@ class Notebook {
     )) {
       await unlock(vault);
     }
+    await storage.removeMarkdownMirrors();
     await storage.markInterruptedOperations();
     // Automatic resume fires only when a cached session already wired the api;
     // otherwise the app calls [resumeInterruptedOperations] once it is online.
@@ -1714,14 +1714,12 @@ class Notebook {
     ) as Json;
     final loaded = <String, Note>{};
     for (final entry in storage.documents(vault.id).entries) {
-      final text = vault.protected
-          ? await crypto.openCompat(
-              key,
-              entry.value,
-              'silique:2:local-note:${vault.id}:${entry.key}',
-              'nova:1:local-note:${vault.id}:${entry.key}',
-            )
-          : entry.value;
+      final text = await _readLocalDocument(
+        vault,
+        key,
+        entry.key,
+        entry.value,
+      );
       final decoded = jsonDecode(text) as Json;
       final note = Note.fromJson(decoded);
       _knownHeads['${vault.id}:${note.id}'] = (decoded['_heads'] as List? ?? [])
@@ -1823,31 +1821,66 @@ class Notebook {
   Future<void> _document(Note note, List<String> knownHeads) async {
     final vault = vaults.firstWhere((v) => v.id == note.vaultId);
     final text = jsonEncode({...note.toJson(), '_heads': knownHeads});
+    final vaultKey = unlocked[vault.id];
+    if (vaultKey == null) {
+      throw StateError(tr('Vault jest zablokowany.', 'The vault is locked.'));
+    }
     storage.putDocument(
       vault.id,
       note.id,
-      vault.protected
-          ? await crypto.seal(
-              unlocked[vault.id]!,
-              text,
-              'silique:2:local-note:${vault.id}:${note.id}',
-            )
-          : text,
+      await crypto.seal(
+        vaultKey,
+        text,
+        'silique:2:local-note:${vault.id}:${note.id}',
+      ),
     );
     notes.putIfAbsent(vault.id, () => {})[note.id] = note;
     _knownHeads['${note.vaultId}:${note.id}'] = knownHeads;
   }
 
-  Future<void> _mirror(Note note) async {
-    if (vaults.firstWhere((v) => v.id == note.vaultId).protected) return;
+  /// Reads one local note document, sealing legacy plaintext documents in
+  /// place. Older clients stored account-mode documents as plaintext JSON; the
+  /// first read after the upgrade rewrites such a document with the vault key so
+  /// a successful unlock never leaves a readable note on disk.
+  Future<String> _readLocalDocument(
+    Vault vault,
+    List<int> key,
+    String noteId,
+    String stored,
+  ) async {
+    final context = 'silique:2:local-note:${vault.id}:$noteId';
     try {
-      await storage.mirror(note);
-      mirrorWarning = null;
-    } catch (_) {
-      mirrorWarning = tr(
-        'Notatka jest zapisana w bazie. Nie udało się odświeżyć kopii Markdown.',
-        'The note is saved in the database. Could not refresh the Markdown copy.',
+      return await crypto.openCompat(
+        key,
+        stored,
+        context,
+        'nova:1:local-note:${vault.id}:$noteId',
       );
+    } catch (error) {
+      // A plaintext document fails as a wrong-key envelope (authentication
+      // error) or as a structurally invalid envelope (format error); both are
+      // only migrated when the payload really is this note.
+      if (error is! SecretBoxAuthenticationError && error is! FormatException) {
+        rethrow;
+      }
+      Map<String, dynamic>? legacy;
+      try {
+        final decoded = jsonDecode(stored);
+        legacy = decoded is Map<String, dynamic> ? decoded : null;
+      } on FormatException {
+        legacy = null;
+      }
+      if (legacy == null ||
+          legacy['id'] != noteId ||
+          legacy['vaultId'] != vault.id) {
+        rethrow;
+      }
+      storage.putDocument(
+        vault.id,
+        noteId,
+        await crypto.seal(key, stored, context),
+      );
+      return stored;
     }
   }
 
@@ -1937,13 +1970,21 @@ class Notebook {
       ...note.toJson(),
       '_heads': [rev.id],
     });
-    final data = vault.protected
-        ? await crypto.seal(
-            unlocked[vault.id]!,
-            document,
-            'silique:2:local-note:${vault.id}:${note.id}',
-          )
-        : document;
+    // Sealing the revision above yields to the event loop, so a hidden reveal or
+    // a lock request can lock the vault in the meantime. Re-check before using
+    // the key: reporting a plain StateError beats a null-check crash.
+    final vaultKey = unlocked[vault.id];
+    if (vaultKey == null) {
+      throw StateError(tr('Vault jest zablokowany.', 'The vault is locked.'));
+    }
+    // Every local document is sealed with the vault key, including the
+    // automatically unlocked account-mode vaults: at rest no note body or title
+    // is readable without the key, which stays in the platform keystore.
+    final data = await crypto.seal(
+      vaultKey,
+      document,
+      'silique:2:local-note:${vault.id}:${note.id}',
+    );
     storage.atomic(() {
       validateCommit?.call();
       storage.putDocument(vault.id, note.id, data);
@@ -1952,7 +1993,6 @@ class Notebook {
     });
     notes.putIfAbsent(vault.id, () => {})[note.id] = note;
     _knownHeads['${note.vaultId}:${note.id}'] = [rev.id];
-    await _mirror(note);
     _localChanges.add(null);
   }
 
@@ -3673,7 +3713,6 @@ class Notebook {
       if (branches.length == 1) {
         final doc = await _decode(branches.single);
         await _document(doc, [branches.single.id]);
-        await _mirror(doc);
         continue;
       }
       final documents = await Future.wait(branches.map(_decode));
@@ -3683,7 +3722,6 @@ class Notebook {
       // real edit instead of producing an endless merge-of-merges ping-pong.
       if (documents.every((n) => _sameContent(n, documents.first))) {
         await _document(documents.first, branches.map((r) => r.id).toList());
-        await _mirror(documents.first);
         continue;
       }
       final ancestor = _ancestor(branches, all);
@@ -3740,7 +3778,6 @@ class Notebook {
         final rev = await _makeRevision(copy, []);
         storage.putRevision(rev, pending: true);
         await _document(copy, [rev.id]);
-        await _mirror(copy);
       }
       final rev = await _makeRevision(
         result,
@@ -3748,7 +3785,6 @@ class Notebook {
       );
       storage.putRevision(rev, pending: true);
       await _document(result, [rev.id]);
-      await _mirror(result);
     }
   }
 

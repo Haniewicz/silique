@@ -185,6 +185,9 @@ void main() {
             }
             await tester.tap(find.byKey(const Key('hidden-lock-now')).last);
             await drainUntil(tester, () => !repo.hiddenUnlocked);
+            // The folder picker keeps a 1 s disposal timer; flush it before the
+            // framework checks for pending timers.
+            await tester.pump(const Duration(seconds: 1));
             return;
           }
           await drainUntil(
@@ -198,6 +201,9 @@ void main() {
           expect(ordinary.body, body);
           expect(repo.storage.documents('hidden:${hidden.vaultId}'), isEmpty);
           expect(find.textContaining('Nie udało się zapisać'), findsNothing);
+          // The folder picker keeps a 1 s disposal timer; flush it before the
+          // framework checks for pending timers.
+          await tester.pump(const Duration(seconds: 1));
         },
       );
     }

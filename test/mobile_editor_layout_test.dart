@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:silique/main.dart';
-import 'package:silique/core/models.dart';
 import 'package:silique/services/notebook.dart';
 import 'package:silique/storage/native_storage.dart';
 
@@ -14,8 +13,6 @@ import 'core_test.dart' show MemoryKeys, TestCrypto;
 
 class MobileStorage extends NativeStorage {
   MobileStorage(super.root);
-  @override
-  Future<void> mirror(Note note) async {}
 }
 
 Future<Notebook> openPhone(WidgetTester tester, {bool long = false}) async {

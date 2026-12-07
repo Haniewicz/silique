@@ -26,8 +26,6 @@ import 'core_test.dart' show MemoryKeys, TestCrypto;
 
 class UiStorage extends NativeStorage {
   UiStorage(super.root);
-  @override
-  Future<void> mirror(Note note) async {}
 }
 
 void main() {

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:silique/l10n/app_language.dart';
 import 'package:silique/l10n/strings.dart';
-import 'package:silique/core/models.dart';
 import 'package:silique/services/notebook.dart';
 import 'package:silique/storage/native_files.dart';
 import 'package:silique/storage/native_storage.dart';
@@ -14,8 +13,6 @@ import 'core_test.dart' show MemoryKeys, TestCrypto;
 
 class _Storage extends NativeStorage {
   _Storage(super.root);
-  @override
-  Future<void> mirror(Note note) async {}
 }
 
 void main() {
