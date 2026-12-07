@@ -130,13 +130,17 @@ Future<void> main(List<String> arguments) async {
     title!.controller!.text = 'Final edit before native close';
     editor!.controller.text = 'Final body edit before native close';
     await homeClose();
-    if (!storage
-            .documents(note.vaultId)[note.id]!
-            .contains('Final edit before native close') ||
-        !storage
-            .documents(note.vaultId)[note.id]!
-            .contains('Final body edit before native close')) {
+    // Local documents are sealed: verify the committed values through the
+    // repository and require that the database row never holds them as plaintext.
+    final committed = repo.notes[note.vaultId]![note.id]!;
+    final stored = storage.documents(note.vaultId)[note.id]!;
+    if (committed.title != 'Final edit before native close' ||
+        committed.body != 'Final body edit before native close') {
       throw StateError('Last edit not committed before native destroy');
+    }
+    if (stored.contains('Final edit before native close') ||
+        stored.contains('Final body edit before native close')) {
+      throw StateError('Sealed note leaked its last edit');
     }
     await File('$path/save-durable').writeAsString('committed', flush: true);
   };
