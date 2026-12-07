@@ -132,9 +132,16 @@ void main() {
           body: 'Persisted desktop body',
         ),
       );
+      // No plaintext mirror is written and the database stores a sealed
+      // envelope; the body is read back through the repository.
       expect(
-        File('$dataRoot/markdown/${vault.id}/${note.id}.md').readAsStringSync(),
-        contains('Persisted desktop body'),
+        File('$dataRoot/markdown/${vault.id}/${note.id}.md').existsSync(),
+        false,
+      );
+      expect(repo.notes[vault.id]![note.id]!.body, 'Persisted desktop body');
+      expect(
+        repo.storage.documents(vault.id)[note.id],
+        isNot(contains('Persisted desktop body')),
       );
       expect(NativeStorage.prepareChosenRoot(chosen.path), dataRoot);
       expect(unrelated.readAsStringSync(), 'unrelated user file');
@@ -153,9 +160,10 @@ void main() {
       await NativeWindow.instance.beforeClose!();
       await tester.pumpAndSettle();
       tester.testTextInput.unregister();
+      expect(repo.notes[vault.id]![note.id]!.title, 'Desktop edited and saved');
       expect(
         repo.storage.documents(vault.id)[note.id],
-        contains('Desktop edited and saved'),
+        isNot(contains('Desktop edited and saved')),
       );
       expect(await keys.read('nova.localKey'), isNotNull);
       final source = Directory('${root.path}/foreign-notes');

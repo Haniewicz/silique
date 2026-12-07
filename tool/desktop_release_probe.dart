@@ -146,11 +146,17 @@ Future<void> main() async {
     field.controller!.text = 'Desktop edited and saved';
     field.onChanged?.call('Desktop edited and saved');
     await NativeWindow.instance.beforeClose!();
+    // Notes are sealed at rest: the saved title is checked in the repository,
+    // while the database row must not contain it as plaintext.
     check(
-      repo.storage
+      repo.notes[vault.id]?[note.id]?.title == 'Desktop edited and saved',
+      'Editor did not persist its title',
+    );
+    check(
+      !repo.storage
           .documents(vault.id)[note.id]!
           .contains('Desktop edited and saved'),
-      'Editor did not persist its title',
+      'Sealed note leaked its title',
     );
     check(
       await keys.read('nova.localKey') != null,
@@ -204,10 +210,14 @@ Future<void> main() async {
       await waitFor(() => field.controller!.text == 'GTK4 keyboard test');
       await NativeWindow.instance.beforeClose!();
       check(
-        repo.storage
+        repo.notes[vault.id]?[note.id]?.title == 'GTK4 keyboard test',
+        'Native keyboard edit did not persist',
+      );
+      check(
+        !repo.storage
             .documents(vault.id)[note.id]!
             .contains('GTK4 keyboard test'),
-        'Native keyboard edit did not persist',
+        'Sealed note leaked the keyboard edit',
       );
       checks.add('native-keyboard');
       await File('$output.phase').writeAsString(

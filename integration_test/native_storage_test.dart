@@ -65,11 +65,19 @@ void main() {
       final saved = notebook.notes[vault.id]!.values.firstWhere(
         (n) => n.title == title,
       );
-      expect(notebook.storage.documents(vault.id)[saved.id], contains(title));
+      expect(notebook.notes[vault.id]![saved.id]!.title, title);
+      expect(
+        notebook.storage.documents(vault.id)[saved.id],
+        isNot(contains(title)),
+      );
       await tester.tap(find.byTooltip('Wróć do notatek'));
       await until(() => find.byKey(const Key('note-title')).evaluate().isEmpty);
       expect(notebook.notes[vault.id]![saved.id]!.title, title);
-      expect(notebook.storage.documents(vault.id)[saved.id], contains(title));
+      expect(notebook.notes[vault.id]![saved.id]!.title, title);
+      expect(
+        notebook.storage.documents(vault.id)[saved.id],
+        isNot(contains(title)),
+      );
       final root = (notebook.storage as NativeStorage).root;
       final recovery = await notebook.createVault(
         'Natywny chroniony vault',
@@ -89,10 +97,18 @@ void main() {
         [protected.id],
       ).single;
       expect(row['data'], isNot(contains('PRIVATE_NATIVE_BODY')));
-      expect(notebook.storage.documents(vault.id)[saved.id], contains(title));
+      expect(notebook.notes[vault.id]![saved.id]!.title, title);
+      expect(
+        notebook.storage.documents(vault.id)[saved.id],
+        isNot(contains(title)),
+      );
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
-      expect(notebook.storage.documents(vault.id)[saved.id], contains(title));
+      expect(notebook.notes[vault.id]![saved.id]!.title, title);
+      expect(
+        notebook.storage.documents(vault.id)[saved.id],
+        isNot(contains(title)),
+      );
       await notebook.close();
       final reopened = Notebook(
         storage: NativeStorage(root),
