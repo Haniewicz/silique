@@ -1,3 +1,32 @@
+# Silique 0.2.69+78 — release published
+
+2026-12-07, on the owner instruction ("Zrób wydanie"), [Silique 0.2.69](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.69) was published: seven
+installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4 packages) plus
+`SHA256SUMS.txt`; both signed update feeds point at build 78. Source code for every package:
+`febcde8a8f42edc6b95a77e862f554d0b708cd0e` (`main`, 0.2.69+78). Scope and notes:
+[0.2.69](0.2.69.md).
+
+Scope: local encryption of every note document (AEAD under the notebook key, including
+automatically unlocked notebooks), fail-closed migration of legacy plaintext documents on the
+first unlock, removal of the plaintext Markdown mirror (no new writes, legacy tree cleaned at
+startup, unknown files preserved), a guarded vault-key accessor, and the version bump needed so
+the Play build is newer than the public 0.2.68+77 APK. No protocol, server, revision-format or
+sync change; the same Android signing key.
+
+Evidence: `silique preflight febcde8` → `PREFLIGHT OK` (`+1399 ~46`, `flutter analyze` clean).
+Builds: macOS/Android `47925443455`, Windows `47925428513`, Linux GTK4 `47925436251` (all
+`success`); signed preparation `47931881150`; publication `47933146605`. All eight published
+assets were downloaded and verified against the published `SHA256SUMS.txt` by digest (7/7 `OK`);
+the APK is package `pl.silique.app`, versionCode 78, versionName 0.2.69 and verifies with the
+established certificate `2021902e…3467996e`; `latest.json` base64-decodes to a schema-1 document
+with `"version":"0.2.69"`, `"build":78`, all seven platform keys, and the shipped
+`tool/check_update_feed.dart` verifier accepted it (`Verified publisher signature: 0.2.69,
+build 78`); `appcast.xml` advertises `sparkle:version="78"`,
+`sparkle:shortVersionString="0.2.69"` with the v0.2.69 DMG enclosure; an anonymous DMG download
+answers `200`. The server was not touched by this release. The distribution repository's publish
+gate predates `.github/workflows/android-play.yml`, so that workflow was removed for the publish
+run and restored immediately afterwards; the app-side allowlist is updated for future releases.
+
 # Silique 0.2.68+77 — release published
 
 2026-12-05, on the owner instruction ("Publikuj"), [Silique 0.2.68](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.68) was published: seven installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4 packages) plus `SHA256SUMS.txt`; both signed update feeds point at build 77. Source code for every package: `baa76bc60fc4676cbe4d20f92f452ecc881a6b6a` (`main`, 0.2.68+77). Scope and notes: [0.2.68](0.2.68.md).

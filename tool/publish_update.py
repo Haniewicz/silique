@@ -98,7 +98,7 @@ def main():
         raise ValueError('Use the distribution repository main branch.')
     run('git', 'pull', '--ff-only', 'origin', 'main', cwd=repository)
     tracked = set(run('git', 'ls-files', cwd=repository).splitlines())
-    if not tracked.issubset({'README.md', 'latest.json', 'appcast.xml', '.github/workflows/windows.yml', '.github/workflows/linux.yml', '.github/workflows/macos-android.yml', '.github/workflows/update-release.yml'}):
+    if not tracked.issubset({'README.md', 'latest.json', 'appcast.xml', '.github/workflows/windows.yml', '.github/workflows/linux.yml', '.github/workflows/macos-android.yml', '.github/workflows/update-release.yml', '.github/workflows/android-play.yml'}):
         raise ValueError('Public repository contains unexpected files. Refusing to publish code.')
     info = json.loads(run('gh', 'repo', 'view', REPOSITORY, '--json', 'isPrivate,nameWithOwner'))
     if info['isPrivate'] or info['nameWithOwner'] != REPOSITORY:
