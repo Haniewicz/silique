@@ -21,11 +21,6 @@
     <string name="native_import_invalid_name">Invalid file name.</string>
     <string name="native_import_too_many_files">Too many files for one import. Split it into smaller parts.</string>
     <string name="native_import_duplicate_path">Two entries have the same path: %1$s</string>
-    <string name="native_update_open_failed">Could not open the update.</string>
-    <string name="native_update_invalid_file">Invalid update file.</string>
-    <string name="native_update_corrupt_installer">Corrupt installer.</string>
-    <string name="native_update_not_newer">The installer is not a newer version of Silique.</string>
-    <string name="native_update_invalid_signature">Invalid installer signature.</string>
     <string name="native_sync_channel_name">Silique synchronization</string>
     <string name="native_sync_channel_description">Shows an ongoing notification while a long sync operation runs</string>
     <string name="native_sync_notification_title">Silique</string>

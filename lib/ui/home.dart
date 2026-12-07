@@ -158,11 +158,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Note? _noteById(String? id) => _inHidden
       ? (_hiddenAvailable ? _hiddenNotes[id] : null)
       : repo.notes[_vaultId]?[id];
-  late final _updates =
-      widget.updater ??
-      AppUpdater(
-        restartAfterInstall: Platform.isLinux ? NativeWindow.restart : null,
-      );
+  // Android updates only through Google Play: no in-app updater, no timers,
+  // no update snackbar and no Updates section in settings. Desktop keeps the
+  // AppUpdater (macOS DMG/Sparkle, Windows EXE, Linux DEB/RPM) unchanged.
+  late final AppUpdater? _updates = Platform.isAndroid
+      ? null
+      : widget.updater ??
+            AppUpdater(
+              restartAfterInstall: Platform.isLinux
+                  ? NativeWindow.restart
+                  : null,
+            );
   bool _windowsUpdateBlocked = false;
   DialogRoute<void>? _windowsUpdateBarrier;
   int? _announcedUpdate;
@@ -677,9 +683,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       }
       await _prepareClose();
     };
-    _updates.prepareWindowsInstall = _prepareWindowsUpdate;
-    _updates.addListener(_updateChanged);
-    unawaited(_updates.initialize());
+    final updates = _updates;
+    if (updates != null) {
+      updates.prepareWindowsInstall = _prepareWindowsUpdate;
+      updates.addListener(_updateChanged);
+      unawaited(updates.initialize());
+    }
     // Rebuild the shortcut map the moment a preference changes (settings tab).
     deviceSettings.addListener(_shortcutsChanged);
     _title.addListener(_changed);
@@ -795,6 +804,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   Future<WindowsUpdateHandoff> _prepareWindowsUpdate() async {
+    // Only reachable through `updater.prepareWindowsInstall`, i.e. a desktop
+    // build where `_updates` is non-null.
+    final updates = _updates!;
     if (!mounted || _busy || _windowsUpdateBlocked) {
       throw StateError(
         tr(
@@ -821,24 +833,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             builder: (ctx) {
               Localizations.localeOf(ctx);
               return AnimatedBuilder(
-                animation: _updates,
+                animation: updates,
                 builder: (ctx, _) {
                   Localizations.localeOf(ctx);
                   return PopScope(
                     canPop: false,
                     child: AlertDialog(
                       content: Text(
-                        _updates.message ??
+                        updates.message ??
                             tr(
                               'Przygotowywanie aktualizacji. Poczekaj na okno instalatora lub potwierdzenie UAC.',
                               'Preparing the update. Wait for the installer window or UAC confirmation.',
                             ),
                       ),
                       actions: [
-                        if (_updates.stage == UpdateStage.closeRequired)
+                        if (updates.stage == UpdateStage.closeRequired)
                           FilledButton(
                             key: const Key('retry-update-close'),
-                            onPressed: _updates.retryWindowsClose,
+                            onPressed: updates.retryWindowsClose,
                             child: Text(
                               tr(
                                 'Ponów zamknięcie Silique',
@@ -1044,8 +1056,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     HardwareKeyboard.instance.removeHandler(_globalShortcuts);
     FocusManager.instance.removeListener(_wikiFocusChanged);
     NativeWindow.instance.beforeClose = null;
-    _updates.removeListener(_updateChanged);
-    _updates.dispose();
+    _updates?.removeListener(_updateChanged);
+    _updates?.dispose();
     deviceSettings.removeListener(_shortcutsChanged);
     _autosave?.cancel();
     unawaited(_widgetActions?.cancel());
@@ -1085,18 +1097,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   void _updateChanged() {
-    if (!mounted ||
-        !_updates.available ||
-        _announcedUpdate == _updates.release!.build) {
+    final updates = _updates;
+    if (updates == null ||
+        !mounted ||
+        !updates.available ||
+        _announcedUpdate == updates.release!.build) {
       return;
     }
-    _announcedUpdate = _updates.release!.build;
+    _announcedUpdate = updates.release!.build;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           tr(
-            'Dostępna jest aktualizacja Silique ${_updates.release!.version}.',
-            'Silique ${_updates.release!.version} is available.',
+            'Dostępna jest aktualizacja Silique ${updates.release!.version}.',
+            'Silique ${updates.release!.version} is available.',
           ),
         ),
         action: SnackBarAction(

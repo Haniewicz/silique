@@ -21,7 +21,9 @@ final publicReleasesPage = Uri.https(
 /// `linux` is the portable GTK4 tar; it is validated but never installed
 /// automatically. `macos` remains the historical ZIP wire key; new feeds use
 /// `macos-dmg` so older clients ignore the new format without rejecting updates
-/// for Android/Linux. Both map to the internal `macos` platform after validation.
+/// for Linux. Both map to the internal `macos` platform after validation.
+/// `android` is kept only as a wire key: desktop clients still validate the APK
+/// artifact in a signed feed, but Android no longer installs updates in-app.
 const updateSuffixes = <String, String>{
   'macos': '-macOS.zip',
   'macos-dmg': '-macOS.dmg',
@@ -38,7 +40,6 @@ class InstalledApp {
   final int build;
   bool get supported =>
       platform == 'macos' ||
-      platform == 'android' ||
       platform == 'windows' ||
       packagedLinux.contains(platform);
 
@@ -171,7 +172,6 @@ class AppRelease {
 abstract interface class UpdateInstaller {
   Future<InstalledApp?> info();
   Future<String> downloadDirectory();
-  Future<String> installAndroid(String path);
   Future<void> installMac();
 }
 
@@ -181,7 +181,7 @@ enum LinuxInstallOutcome { installed, cancelled, failed }
 /// Optional capability of an [UpdateInstaller] that can install a verified
 /// RPM/DEB with the system package manager after the user confirms the system
 /// authorization dialog. It is a separate interface so the existing
-/// macOS/Android installer and tests stay unchanged.
+/// macOS installer and tests stay unchanged.
 abstract interface class LinuxUpdateInstaller {
   /// Installs the already downloaded and hash-verified package at the absolute
   /// [path] for [platform] ('linux-deb' or 'linux-rpm'). The caller has already

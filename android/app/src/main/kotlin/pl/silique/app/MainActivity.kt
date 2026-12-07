@@ -75,7 +75,6 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        SiliqueUpdates(this, flutterEngine.dartExecutor.binaryMessenger)
         widgets?.dispose()
         widgets = SiliqueWidgets(this, flutterEngine.dartExecutor.binaryMessenger)
         vaultImporter?.dispose()

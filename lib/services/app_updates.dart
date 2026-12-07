@@ -12,10 +12,11 @@ import '../core/updates.dart';
 import '../storage/native_updates.dart';
 
 /// The only file extensions the updater writes: a native package for the
-/// verified Android/Linux installers. Derived from the signed artifact URL so a
-/// download's name always matches the manifest and a portable tar (`.gz`) is
-/// never mistaken for an installable package.
-const _installableExtensions = {'.apk', '.deb', '.rpm', '.exe'};
+/// verified desktop installers (Windows EXE, Linux DEB/RPM). Derived from the
+/// signed artifact URL so a download's name always matches the manifest and a
+/// portable tar (`.gz`) is never mistaken for an installable package. Android
+/// is updated only through Google Play, so `.apk` is never downloaded here.
+const _installableExtensions = {'.deb', '.rpm', '.exe'};
 
 String artifactExtension(Uri url) {
   final path = url.path;
@@ -314,25 +315,6 @@ class AppUpdater extends ChangeNotifier {
             'Aktualizację obsługuje okno instalatora Silique.',
             'The Silique installer window handles the update.',
           );
-        }
-      } else if (app.platform == 'android') {
-        final file = await _download(selected, selected.artifacts['android']!);
-        if (_disposed || _cancel!.isCompleted) return;
-        stage = UpdateStage.installing;
-        _changed();
-        await beforeInstall();
-        if (_disposed || _cancel!.isCompleted) return;
-        final result = await _installer.installAndroid(file.path);
-        if (!_disposed) {
-          _message = () => result == 'permission_required'
-              ? tr(
-                  'Zezwól Silique na instalowanie aktualizacji, wróć tutaj i naciśnij „Zainstaluj aktualizację” ponownie.',
-                  'Allow Silique to install updates, return here and press “Install update” again.',
-                )
-              : tr(
-                  'Potwierdź aktualizację w systemowym instalatorze.',
-                  'Confirm the update in the system installer.',
-                );
         }
       } else if (InstalledApp.packagedLinux.contains(app.platform)) {
         await _installLinux(selected, app, beforeInstall);

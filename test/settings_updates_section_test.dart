@@ -44,8 +44,6 @@ class _StubInstaller implements UpdateInstaller {
   @override
   Future<String> downloadDirectory() async => '/fixture/update-cache';
   @override
-  Future<String> installAndroid(String path) async => 'started';
-  @override
   Future<void> installMac() async {}
 }
 
@@ -231,5 +229,41 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     _expectUpdatesSectionVisible(tester);
+  });
+
+  testWidgets('settings without an updater (Android) never render the Updates section', (
+    tester,
+  ) async {
+    final repo = await _notebook(tester);
+    await tester.binding.setSurfaceSize(const Size(1000, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Dialog(
+              child: SettingsPanel(
+                notebook: repo,
+                onChanged: () {},
+                // Android passes no updater: Play Store handles updates.
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('settings-tab-updates')),
+      findsNothing,
+      reason: 'the Updates navigation tile must be absent without an updater',
+    );
+    expect(
+      find.byKey(const Key('updates-section')),
+      findsNothing,
+      reason: 'the Updates page must be absent without an updater',
+    );
+    await tester.pumpWidget(const SizedBox());
   });
 }

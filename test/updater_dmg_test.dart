@@ -22,10 +22,6 @@ class _MacInstaller extends NativeUpdateInstaller {
   @override
   Future<String> downloadDirectory() =>
       throw StateError('Sparkle, not Dart, downloads the DMG');
-
-  @override
-  Future<String> installAndroid(String path) =>
-      throw StateError('A DMG is never an Android installer');
 }
 
 void main() {
@@ -209,7 +205,7 @@ void main() {
       'linux-deb',
       'linux-rpm',
     });
-    for (final platform in ['android', 'linux-deb', 'linux-rpm']) {
+    for (final platform in ['linux-deb', 'linux-rpm']) {
       // Feed acceptance is not enough: old AppUpdater availability must still
       // select its own supported package at a newer build.
       final updater = AppUpdater()

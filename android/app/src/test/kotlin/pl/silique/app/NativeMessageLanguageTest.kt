@@ -1,10 +1,8 @@
 package pl.silique.app
 
-import android.app.Activity
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.FlutterException
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.StandardMethodCodec
 import java.nio.ByteBuffer
@@ -12,7 +10,6 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -23,35 +20,6 @@ class NativeMessageLanguageTest {
 
     @Before fun clearLanguagePreference() {
         context.getSharedPreferences("silique.language", Context.MODE_PRIVATE).edit().clear().commit()
-    }
-
-    @Test fun invalidUpdatePathUsesEnglishDefaultThenChangedLanguageOnSameChannel() {
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        val messenger = Messenger()
-        val bridge = SiliqueLanguageBridge(controller.get(), messenger)
-        SiliqueUpdates(controller.get(), messenger)
-        fun invalidPathMessage(): String? {
-            try {
-                messenger.call("silique.notes/updates", "installAndroid", "/outside-update-cache/Silique-999.apk")
-                fail("An APK outside the update cache must be rejected")
-            } catch (error: FlutterException) {
-                assertEquals("update_failed", error.code)
-                assertNull(error.details)
-                return error.message
-            }
-            return null
-        }
-        try {
-            assertEquals("en", messenger.call("silique/language", "getLanguage"))
-            assertEquals("Invalid update file.", invalidPathMessage())
-            messenger.call("silique/language", "setLanguage", mapOf("languageCode" to "pl"))
-            assertEquals("Nieprawidłowy plik aktualizacji.", invalidPathMessage())
-            messenger.call("silique/language", "setLanguage", mapOf("languageCode" to "en"))
-            assertEquals("Invalid update file.", invalidPathMessage())
-        } finally {
-            bridge.dispose()
-            controller.pause().stop().destroy()
-        }
     }
 
     @Test fun nativeMessageResourcesHaveCompleteEnglishAndPolishContracts() {
@@ -78,12 +46,7 @@ class NativeMessageLanguageTest {
             Message("native_import_folder_read_failed", "Could not read folder “$detail”.", "Nie udało się odczytać folderu „$detail”.", listOf(detail)),
             Message("native_import_invalid_name", "Invalid file name.", "Nieprawidłowa nazwa pliku."),
             Message("native_import_too_many_files", "Too many files for one import. Split it into smaller parts.", "Zbyt wiele plików do jednego importu. Podziel go na części."),
-            Message("native_import_duplicate_path", "Two entries have the same path: $detail", "Dwie pozycje mają tę samą ścieżkę: $detail", listOf(detail)),
-            Message("native_update_open_failed", "Could not open the update.", "Nie udało się otworzyć aktualizacji."),
-            Message("native_update_invalid_file", "Invalid update file.", "Nieprawidłowy plik aktualizacji."),
-            Message("native_update_corrupt_installer", "Corrupt installer.", "Uszkodzony instalator."),
-            Message("native_update_not_newer", "The installer is not a newer version of Silique.", "Instalator nie jest nowszą wersją Silique."),
-            Message("native_update_invalid_signature", "Invalid installer signature.", "Nieprawidłowy podpis instalatora.")
+            Message("native_import_duplicate_path", "Two entries have the same path: $detail", "Dwie pozycje mają tę samą ścieżkę: $detail", listOf(detail))
         )
         for (language in listOf("en", "pl")) {
             SiliqueLanguage.set(context, language)

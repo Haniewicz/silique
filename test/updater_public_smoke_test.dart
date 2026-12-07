@@ -6,7 +6,7 @@ import 'package:silique/services/app_updates.dart';
 
 void main() {
   test(
-    'public signed feed and APK download work without GitHub credentials',
+    'public signed feed and desktop installer download work without GitHub credentials',
     () async {
       final client = UpdateClient();
       final release = await client.latest();
@@ -15,7 +15,9 @@ void main() {
         'silique-public-update-',
       );
       addTearDown(() => directory.deleteSync(recursive: true));
-      final artifact = release.artifacts['android']!;
+      // Android installs only through Google Play, so the smoke test downloads
+      // a desktop installer that the Dart updater still fetches (Linux DEB).
+      final artifact = release.artifacts['linux-deb']!;
       final file = await client.download(
         artifact,
         directory,

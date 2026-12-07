@@ -21,11 +21,6 @@
     <string name="native_import_invalid_name">Nieprawidłowa nazwa pliku.</string>
     <string name="native_import_too_many_files">Zbyt wiele plików do jednego importu. Podziel go na części.</string>
     <string name="native_import_duplicate_path">Dwie pozycje mają tę samą ścieżkę: %1$s</string>
-    <string name="native_update_open_failed">Nie udało się otworzyć aktualizacji.</string>
-    <string name="native_update_invalid_file">Nieprawidłowy plik aktualizacji.</string>
-    <string name="native_update_corrupt_installer">Uszkodzony instalator.</string>
-    <string name="native_update_not_newer">Instalator nie jest nowszą wersją Silique.</string>
-    <string name="native_update_invalid_signature">Nieprawidłowy podpis instalatora.</string>
     <string name="native_sync_channel_name">Synchronizacja Silique</string>
     <string name="native_sync_channel_description">Wyświetla stałe powiadomienie podczas długiej operacji synchronizacji</string>
     <string name="native_sync_notification_title">Silique</string>

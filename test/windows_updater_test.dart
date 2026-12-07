@@ -33,9 +33,6 @@ class WindowsInstaller implements UpdateInstaller, WindowsUpdateInstaller {
   @override
   Future<void> installMac() async => throw StateError('wrong installer');
   @override
-  Future<String> installAndroid(String path) async =>
-      throw StateError('wrong installer');
-  @override
   Future<WindowsInstallOutcome> installWindows(
     String path,
     AppRelease release,

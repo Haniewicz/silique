@@ -484,7 +484,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
       Icons.storage_outlined,
       tr('Pamięć i bezpieczeństwo', 'Storage & security'),
     ),
-    _SectionSpec(_updatesTab, Icons.update, tr('Aktualizacje', 'Updates')),
+    if (widget.updater != null)
+      _SectionSpec(_updatesTab, Icons.update, tr('Aktualizacje', 'Updates')),
   ];
 
   final server = TextEditingController(),
@@ -492,15 +493,19 @@ class _SettingsPanelState extends State<SettingsPanel> {
       password = TextEditingController(),
       recovery = TextEditingController();
 
-  /// The currently selected section index (`0..5`). Replaces the `TabBar` a
-  /// `TabController` used to drive; the value is read from the sidebar (desktop)
-  /// or the section list (mobile) instead of a tab strip.
-  late int _section = widget.openUpdates ? _updatesTabIndex : 0;
+  /// The currently selected section index (`0.._sections.length - 1`). Replaces
+  /// the `TabBar` a `TabController` used to drive; the value is read from the
+  /// sidebar (desktop) or the section list (mobile) instead of a tab strip.
+  /// The updates section exists only when an updater is supplied, so Android
+  /// (no in-app updater) must never resolve to its index.
+  late int _section =
+      widget.openUpdates && widget.updater != null ? _updatesTabIndex : 0;
 
   /// On mobile the open section index while a section is drilled into, or
   /// `null` while the section list is showing. `openUpdates` starts drilled
   /// into the updates section so the snackbar action lands there directly.
-  late int? _mobileSection = widget.openUpdates ? _updatesTabIndex : null;
+  late int? _mobileSection =
+      widget.openUpdates && widget.updater != null ? _updatesTabIndex : null;
 
   bool register = false, busy = false;
   String? error;
@@ -1783,9 +1788,9 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
       ],
     ),
-    _SettingsTabPage(
-      children: [
-        if (widget.updater != null)
+    if (widget.updater != null)
+      _SettingsTabPage(
+        children: [
           KeyedSubtree(
             key: const Key('updates-section'),
             child: UpdatesPanel(
@@ -1793,12 +1798,12 @@ class _SettingsPanelState extends State<SettingsPanel> {
               beforeInstall: widget.beforeUpdate ?? () async {},
             ),
           ),
-      ],
-    ),
+        ],
+      ),
   ];
 
   /// Desktop right/left split: a section sidebar on the left, the selected
-  /// section's page on the right. All six pages stay mounted inside an
+  /// section's page on the right. All section pages stay mounted inside an
   /// [IndexedStack] so field state and scroll offsets survive section switches.
   Widget _desktopLayout() {
     final pages = _pages();

@@ -23,7 +23,7 @@ class _UpdateClient extends UpdateClient {
       build: build,
       notes: 'User-authored release notes: Żółć',
       artifacts: {
-        for (final platform in ['macos', 'android', 'windows', 'linux-deb'])
+        for (final platform in ['macos', 'windows', 'linux-deb'])
           platform: UpdateArtifact(
             url: Uri.https('example.invalid', '/verified-update'),
             sha256: '0' * 64,
@@ -52,7 +52,6 @@ class _UpdateClient extends UpdateClient {
 class _Installer
     implements UpdateInstaller, LinuxUpdateInstaller, WindowsUpdateInstaller {
   int installs = 0;
-  String androidResult = 'started';
   LinuxInstallOutcome linuxResult = LinuxInstallOutcome.installed;
   WindowsInstallOutcome windowsResult = WindowsInstallOutcome.launched;
 
@@ -62,11 +61,6 @@ class _Installer
   Future<String> downloadDirectory() async => '/fixture/update-cache';
   @override
   Future<void> installMac() async => installs++;
-  @override
-  Future<String> installAndroid(String path) async {
-    installs++;
-    return androidResult;
-  }
 
   @override
   Future<LinuxInstallOutcome> installLinux(String platform, String path) async {
@@ -142,16 +136,6 @@ void main() {
       pl: 'Aktualizację obsługuje okno instalatora Silique.',
     ),
     (
-      name: 'android action',
-      en: 'Confirm the update in the system installer.',
-      pl: 'Potwierdź aktualizację w systemowym instalatorze.',
-    ),
-    (
-      name: 'android permission',
-      en: 'Allow Silique to install updates, return here and press “Install update” again.',
-      pl: 'Zezwól Silique na instalowanie aktualizacji, wróć tutaj i naciśnij „Zainstaluj aktualizację” ponownie.',
-    ),
-    (
       name: 'install error',
       en: 'Could not prepare the update. Check that your notes are saved and try again.',
       pl: 'Nie udało się przygotować aktualizacji. Sprawdź zapis notatek i spróbuj ponownie.',
@@ -207,9 +191,6 @@ void main() {
         ..cancel = scenario.name == 'download cancelled'
         ..build = scenario.name == 'check latest' ? 42 : 43;
       final installer = _Installer()
-        ..androidResult = scenario.name == 'android permission'
-            ? 'permission_required'
-            : 'started'
         ..linuxResult = switch (scenario.name) {
           'linux cancelled' => LinuxInstallOutcome.cancelled,
           'linux failed' => LinuxInstallOutcome.failed,
@@ -238,11 +219,10 @@ void main() {
               42,
               scenario.name.startsWith('windows')
                   ? 'windows'
-                  : scenario.name.startsWith('linux')
+                  : scenario.name.startsWith('linux') ||
+                        scenario.name == 'download cancelled'
                   ? 'linux-deb'
-                  : scenario.name.startsWith('macos')
-                  ? 'macos'
-                  : 'android',
+                  : 'macos',
             );
       addTearDown(updater.dispose);
       Future<void> beforeInstall() async {

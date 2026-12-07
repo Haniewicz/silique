@@ -12,20 +12,14 @@ import 'package:silique/core/updates.dart';
 import 'package:silique/services/app_updates.dart';
 
 class FakeInstaller implements UpdateInstaller {
-  FakeInstaller(this.directory, {this.platform = 'android', this.build = 8});
+  FakeInstaller(this.directory, {this.platform = 'macos', this.build = 8});
   final String directory, platform;
   final int build;
   int installs = 0;
-  String result = 'started';
   @override
   Future<InstalledApp?> info() async => InstalledApp('0.2.4', build, platform);
   @override
   Future<String> downloadDirectory() async => directory;
-  @override
-  Future<String> installAndroid(String path) async {
-    installs++;
-    return result;
-  }
 
   @override
   Future<void> installMac() async {
@@ -48,8 +42,6 @@ class LinuxFakeInstaller implements UpdateInstaller, LinuxUpdateInstaller {
   Future<InstalledApp?> info() async => InstalledApp('0.2.5', build, platform);
   @override
   Future<String> downloadDirectory() async => directory;
-  @override
-  Future<String> installAndroid(String path) async => 'started';
   @override
   Future<void> installMac() async {}
   @override
@@ -130,6 +122,30 @@ void main() {
   String linuxUrl(String suffix) =>
       'https://github.com/$updateRepository/releases/download/v0.2.5/Silique-0.2.5$suffix';
 
+  Future<String> macosSigned({int build = 9}) async {
+    final payload = utf8.encode(
+      jsonEncode({
+        'schema': 1,
+        'version': '0.2.5',
+        'build': build,
+        'notes': 'Nowa wersja',
+        'platforms': {
+          'macos': {
+            'url':
+                'https://github.com/$updateRepository/releases/download/v0.2.5/Silique-0.2.5-macOS.zip',
+            'sha256': digest,
+            'size': bytes.length,
+          },
+        },
+      }),
+    );
+    final signature = await algorithm.sign(payload, keyPair: pair);
+    return jsonEncode({
+      'payload': base64Encode(payload),
+      'signature': base64Encode(signature.bytes),
+    });
+  }
+
   test(
     'a signed release is verified and binds version to its official download',
     () async {
@@ -139,6 +155,22 @@ void main() {
       );
       expect(release.build, 9);
       expect(release.artifacts['android']!.sha256, digest);
+    },
+  );
+  test(
+    'a signed feed still validates the Android APK artifact for desktop clients',
+    () async {
+      // Android installs only through Google Play, but the signed feed keeps
+      // the APK artifact and desktop clients must keep verifying it.
+      final release = await AppRelease.verify(
+        await signed(),
+        publicKey: publicKey,
+      );
+      expect(release.artifacts.keys, contains('android'));
+      expect(
+        release.artifacts['android']!.url.toString(),
+        endsWith('/Silique-0.2.5.apk'),
+      );
     },
   );
   test('tampered metadata or another signing key is rejected', () async {
@@ -233,12 +265,12 @@ void main() {
     expect(InstalledApp('0.2.5', 10, 'linux-deb').supported, true);
     expect(InstalledApp('0.2.5', 10, 'linux').supported, false);
     expect(InstalledApp('0.2.5', 10, 'windows-portable').supported, false);
+    // Android installs only through Google Play, never through the in-app updater.
+    expect(InstalledApp('0.2.5', 10, 'android').supported, false);
   });
 
   UpdateArtifact artifact() => UpdateArtifact(
-    url: Uri.parse(
-      'https://github.com/$updateRepository/releases/download/v0.2.5/Silique-0.2.5.apk',
-    ),
+    url: Uri.parse(linuxUrl('-Linux-GTK4-x86_64.rpm')),
     sha256: digest,
     size: bytes.length,
   );
@@ -327,7 +359,7 @@ void main() {
   test(
     'discovery uses no authorization and ignores equal/older builds',
     () async {
-      final content = await signed(build: 8);
+      final content = await macosSigned(build: 8);
       final installer = FakeInstaller(directory.path);
       final updater = AppUpdater(
         installer: installer,
@@ -352,7 +384,7 @@ void main() {
   test(
     'installation waits for save; save failure cannot launch installer',
     () async {
-      final content = await signed();
+      final content = await macosSigned();
       final installer = FakeInstaller(directory.path);
       final updater = AppUpdater(
         installer: installer,
@@ -386,11 +418,19 @@ void main() {
       expect(installer.installs, 1);
     },
   );
-  test('permission request explains the next step and retry reuses the verified file', () async {
-    final content = await signed();
+  test('a cancelled Linux install is retried and reuses the verified file', () async {
+    final content = await signedData({
+      'platforms': {
+        'linux-deb': {
+          'url': linuxUrl('-Linux-GTK4-amd64.deb'),
+          'sha256': digest,
+          'size': bytes.length,
+        },
+      },
+    });
     var downloads = 0;
-    final installer = FakeInstaller(directory.path)
-      ..result = 'permission_required';
+    final installer = LinuxFakeInstaller(directory.path, platform: 'linux-deb')
+      ..outcome = LinuxInstallOutcome.cancelled;
     final updater = AppUpdater(
       installer: installer,
       client: UpdateClient(
@@ -406,14 +446,14 @@ void main() {
     await updater.initialize();
     await updater.check();
     await updater.install(beforeInstall: () async {});
-    expect(updater.message, contains('Zezwól Silique'));
-    installer.result = 'started';
+    expect(updater.message, contains('anulowana'));
+    installer.outcome = LinuxInstallOutcome.installed;
     await updater.install(beforeInstall: () async {});
     expect(downloads, 1);
     expect(installer.installs, 2);
   });
   test(
-    'desktop packages show their version without trying the Android installer',
+    'desktop packages show their version without trying an installer',
     () async {
       var requests = 0;
       final installer = FakeInstaller(directory.path, platform: 'linux');
@@ -458,7 +498,7 @@ void main() {
   testWidgets(
     'startup check detects a new version and settings offer installation',
     (tester) async {
-      final content = await signed();
+      final content = await macosSigned();
       var checks = 0;
       final updater = AppUpdater(
         installer: FakeInstaller(directory.path),

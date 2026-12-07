@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:silique/main.dart';
 import 'package:silique/core/models.dart';
+import 'package:silique/core/updates.dart';
+import 'package:silique/services/app_updates.dart';
 import 'package:silique/services/notebook.dart';
 import 'package:silique/storage/native_storage.dart';
 import 'package:silique/ui/dialogs.dart';
@@ -12,6 +14,26 @@ import 'package:silique/ui/theme.dart';
 
 import 'core_test.dart' show MemoryKeys, TestCrypto;
 import 'hidden_notes_home_test.dart' show drainUntil;
+
+/// Empty installer: a non-null updater keeps the updates section present, as on
+/// every desktop build where the settings panel is actually reachable.
+class _StubInstaller implements UpdateInstaller {
+  @override
+  Future<InstalledApp?> info() async => null;
+  @override
+  Future<String> downloadDirectory() async => '/fixture/update-cache';
+  @override
+  Future<void> installMac() async {}
+}
+
+class _StubClient extends UpdateClient {
+  @override
+  Future<AppRelease> latest() async =>
+      throw StateError('widget tests never check the update feed');
+}
+
+AppUpdater _stubUpdater() =>
+    AppUpdater(installer: _StubInstaller(), client: _StubClient());
 
 Finder _compactSwitch() => find.byKey(const Key('compact-mode-toggle'));
 
@@ -42,6 +64,8 @@ Future<void> _mountPanel(
   Vault? vault,
   bool openUpdates = false,
 }) async {
+  final updater = _stubUpdater();
+  addTearDown(updater.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: siliqueTheme(),
@@ -52,6 +76,7 @@ Future<void> _mountPanel(
             child: SettingsPanel(
               notebook: repo,
               vault: vault,
+              updater: updater,
               onChanged: () {},
               openUpdates: openUpdates,
             ),

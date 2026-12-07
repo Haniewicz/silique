@@ -220,8 +220,8 @@ void main() {
   group('Linux private download directories', () {
     // These tests assert the Linux updater path, so they must report a Linux
     // target platform: flutter_test otherwise forces defaultTargetPlatform to
-    // TargetPlatform.android, and downloadDirectory would take the shared
-    // fixed-path branch meant for Android/macOS instead of mktemp -d.
+    // a non-Linux value, and downloadDirectory would take the fixed-path
+    // branch instead of mktemp -d.
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.linux);
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
@@ -332,7 +332,7 @@ void main() {
           expect(FileStat.statSync(path).mode & 0x1ff, privateMode);
           expect(Directory(path).listSync(followLinks: false), isEmpty);
         }
-        // The verified-file cache still survives a retry after permission_required.
+        // The verified-file cache still survives a retry on the same installer.
         expect(await firstInstaller.downloadDirectory(), first);
         expect(created, hasLength(2));
         expect(calls, hasLength(2));
@@ -467,66 +467,50 @@ void main() {
     });
   }, skip: !Platform.isLinux);
 
-  group('the non-Linux download directory keeps the native installer contract', () {
-    // On Android and macOS the download directory is not an implementation
-    // detail: SiliqueUpdates.kt canonicalises <cacheDir>/silique-updates as the
-    // only root it will open an APK from, and update_paths.xml exposes exactly
-    // that path through the FileProvider. A random sibling such as
-    // silique-updates-XXXXXXXXXXXX makes the native installer reject the file.
+  group('the macOS download directory keeps the native installer contract', () {
+    // On macOS the download directory is not an implementation detail: the
+    // native updater owns a fixed cache root, so a random sibling such as
+    // silique-updates-XXXXXXXXXXXX would break the native installer contract.
     const fixedName = 'silique-updates';
-    final apkName = RegExp(r'^Silique-[0-9]+\.apk$');
 
-    for (final platform in const [
-      TargetPlatform.android,
-      TargetPlatform.macOS,
-    ]) {
-      test(
-        'on $platform the real downloadDirectory is the fixed native root and '
-        'never starts a privileged helper',
-        () async {
-          debugDefaultTargetPlatformOverride = platform;
-          addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    test(
+      'on macOS the real downloadDirectory is the fixed native root and '
+      'never starts a privileged helper',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-          final paths = tree();
-          final commands = <List<String>>[];
-          // Every subprocess the updater would start is recorded and executed,
-          // so a leaked Linux mktemp/chmod is observable here.
-          final installer = NativeUpdateInstaller(
-            temporaryDirectory: () async => paths.cache,
-            runner: (exe, args) async {
-              commands.add([exe, ...args]);
-              return Process.run(exe, args, runInShell: false);
-            },
-          );
+        final paths = tree();
+        final commands = <List<String>>[];
+        // Every subprocess the updater would start is recorded and executed,
+        // so a leaked Linux mktemp/chmod is observable here.
+        final installer = NativeUpdateInstaller(
+          temporaryDirectory: () async => paths.cache,
+          runner: (exe, args) async {
+            commands.add([exe, ...args]);
+            return Process.run(exe, args, runInShell: false);
+          },
+        );
 
-          final directory = await installer.downloadDirectory();
+        final directory = await installer.downloadDirectory();
 
-          // The one path SiliqueUpdates.kt and update_paths.xml agree on.
-          expect(directory, '${paths.cache.path}/$fixedName');
-          expect(Directory(directory).parent.path, paths.cache.path);
-          // The verified APK lands directly in that root: this is exactly the
-          // apk.parentFile == root check the native installer performs.
-          final apk = File('$directory/Silique-12.apk')
-            ..writeAsStringSync('apk');
-          expect(apk.parent.path, directory);
-          expect(apkName.hasMatch(apk.uri.pathSegments.last), isTrue);
-          // No unpredictable directory is left beside the fixed one.
-          expect(
-            paths.cache
-                .listSync(followLinks: false)
-                .whereType<Directory>()
-                .map((entry) => entry.uri),
-            [Directory(directory).uri],
-          );
-          // Preparing the cache on Android/macOS must not run mktemp, chmod or
-          // the privileged package installer at all.
-          expect(commands, isEmpty);
-          // The verified-file cache still survives a retry after
-          // permission_required, on the same fixed path.
-          expect(await installer.downloadDirectory(), directory);
-          expect(commands, isEmpty);
-        },
-      );
-    }
+        expect(directory, '${paths.cache.path}/$fixedName');
+        expect(Directory(directory).parent.path, paths.cache.path);
+        // No unpredictable directory is left beside the fixed one.
+        expect(
+          paths.cache
+              .listSync(followLinks: false)
+              .whereType<Directory>()
+              .map((entry) => entry.uri),
+          [Directory(directory).uri],
+        );
+        // Preparing the cache on macOS must not run mktemp, chmod or the
+        // privileged package installer at all.
+        expect(commands, isEmpty);
+        // The fixed path is reused on retry.
+        expect(await installer.downloadDirectory(), directory);
+        expect(commands, isEmpty);
+      },
+    );
   });
 }

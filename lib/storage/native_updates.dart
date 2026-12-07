@@ -146,14 +146,14 @@ class NativeUpdateInstaller
     if (Platform.environment['FLUTTER_TEST'] == 'true') return null;
     if (Platform.isLinux) return _linuxInfo();
     if (Platform.isWindows) return windowsInfo();
-    if (!(Platform.isMacOS || Platform.isAndroid)) return null;
+    if (!Platform.isMacOS) return null;
     try {
       final value = await channel.invokeMapMethod<String, dynamic>('info');
       if (value == null) return null;
       return InstalledApp(
         value['version'] as String,
         value['build'] as int,
-        Platform.isMacOS ? 'macos' : 'android',
+        'macos',
       );
     } on MissingPluginException {
       // Unit/widget tests have no native application. Never start network
@@ -188,7 +188,7 @@ class NativeUpdateInstaller
   @override
   Future<String> downloadDirectory() async {
     // Reuse one directory per run: it keeps the verified-file cache working
-    // across a retry after permission_required.
+    // across a retry on the same installer.
     final prepared = _updateDirectory;
     if (prepared != null) return prepared;
     if (defaultTargetPlatform == TargetPlatform.windows) {
@@ -199,13 +199,9 @@ class NativeUpdateInstaller
     final base = await _temporaryDirectory();
     await base.create(recursive: true);
     if (defaultTargetPlatform != TargetPlatform.linux) {
-      // Android (and macOS) share one fixed cache child instead of an
-      // unpredictable sibling: SiliqueUpdates.kt canonicalises
-      // <cacheDir>/silique-updates as the only root it will install from, and
-      // update_paths.xml exposes exactly that path through the FileProvider, so
-      // the verified APK must land directly in it. Only the Linux updater hands
-      // a path out of this cache to the privileged package manager, so only it
-      // needs the unpredictable, mktemp-created directory below.
+      // macOS keeps one fixed cache child. Only the Linux updater hands a path
+      // out of this cache to the privileged package manager, so only it needs
+      // the unpredictable, mktemp-created directory below.
       final directory = Directory('${base.path}/silique-updates');
       await directory.create(recursive: true);
       return _updateDirectory = directory.path;
@@ -260,10 +256,6 @@ class NativeUpdateInstaller
       rethrow;
     }
   }
-
-  @override
-  Future<String> installAndroid(String path) async =>
-      await channel.invokeMethod<String>('installAndroid', path) ?? 'started';
 
   @override
   Future<void> installMac() => channel.invokeMethod<void>('installMac');

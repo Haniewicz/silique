@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:silique/core/models.dart';
+import 'package:silique/core/updates.dart';
+import 'package:silique/services/app_updates.dart';
 import 'package:silique/services/notebook.dart';
 import 'package:silique/storage/native_storage.dart';
 import 'package:silique/ui/dialogs.dart';
@@ -11,6 +13,26 @@ import 'package:silique/ui/theme.dart';
 
 import 'core_test.dart' show MemoryKeys, TestCrypto;
 import 'hidden_notes_home_test.dart' show drainUntil;
+
+/// Empty installer: the settings panel only needs a non-null updater so the
+/// updates section exists; desktop builds always pass one.
+class _StubInstaller implements UpdateInstaller {
+  @override
+  Future<InstalledApp?> info() async => null;
+  @override
+  Future<String> downloadDirectory() async => '/fixture/update-cache';
+  @override
+  Future<void> installMac() async {}
+}
+
+class _StubClient extends UpdateClient {
+  @override
+  Future<AppRelease> latest() async =>
+      throw StateError('widget tests never check the update feed');
+}
+
+AppUpdater _stubUpdater() =>
+    AppUpdater(installer: _StubInstaller(), client: _StubClient());
 
 Finder _fieldByLabel(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
@@ -42,6 +64,8 @@ Future<void> _mountPanel(
   Notebook repo, {
   Vault? vault,
 }) async {
+  final updater = _stubUpdater();
+  addTearDown(updater.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: siliqueTheme(),
@@ -52,6 +76,7 @@ Future<void> _mountPanel(
             child: SettingsPanel(
               notebook: repo,
               vault: vault,
+              updater: updater,
               onChanged: () {},
             ),
           ),
@@ -95,8 +120,8 @@ void main() {
     await _openTab(tester, 'settings-tab-general');
 
     // The account tab keeps every server field; the storage tab keeps the
-    // hidden-notes and data-location sections; without an updater the updates
-    // tab has no updates section.
+    // hidden-notes and data-location sections; the updates tab shows the
+    // updates section because this mount supplies an updater (desktop).
     await _openTab(tester, 'settings-tab-account');
     expect(find.text('TWÓJ SERWER'), findsOneWidget);
     expect(_fieldByLabel('Adres serwera'), findsOneWidget);
@@ -117,7 +142,7 @@ void main() {
     expect(find.text('MIEJSCE DANYCH'), findsOneWidget);
     expect(find.byKey(const Key('data-location')), findsOneWidget);
     await _openTab(tester, 'settings-tab-updates');
-    expect(find.byKey(const Key('updates-section')), findsNothing);
+    expect(find.byKey(const Key('updates-section')), findsOneWidget);
 
     // Back on the account tab: the same controllers still hold their text.
     await _openTab(tester, 'settings-tab-account');
