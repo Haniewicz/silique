@@ -38,7 +38,7 @@ class PreparedDmgTests(unittest.TestCase):
             def command_double(command, **kwargs):
                 commands.append(command)
                 if 'badging' in command:
-                    text = "package: name='pl.novanotes.nova_notes' versionCode='39' versionName='0.2.30'\n"
+                    text = "package: name='pl.silique.app' versionCode='39' versionName='0.2.30'\n"
                 elif '--print-certs' in command:
                     text = '2021902e8c43d5c10059c9f0458ed8c1ac94fce86a488f7b46d0b0eb3467996e'
                 else:

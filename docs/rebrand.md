@@ -1,13 +1,15 @@
 # Silique — zmiana nazwy 0.2.0
 
-Repozytoria: Haniewicz/silique-app i Haniewicz/silique-server. Zmieniono nazwę aplikacji, kodu Dart, interfejsu, plików wykonywalnych, paczek i dokumentacji. Android zachowuje applicationId `pl.novanotes.nova_notes`, macOS bundle ID `pl.novanotes.novaNotes`; dzięki temu aktualizacja zachowuje sandbox, notatki i klucze. Klucz podpisu Androida i certyfikat lokalnego podpisu macOS pozostały te same. Ich starsze nazwy w certyfikatach i aliasach są identyfikatorami zgodności.
+Repozytoria: Haniewicz/silique-app i Haniewicz/silique-server. Zmieniono nazwę aplikacji, kodu Dart, interfejsu, plików wykonywalnych, paczek i dokumentacji. macOS bundle ID `pl.novanotes.novaNotes` i GTK ID pozostają bez zmian; dzięki temu aktualizacja zachowuje sandbox, notatki i klucze. Klucz podpisu Androida i certyfikat lokalnego podpisu macOS pozostały te same. Ich starsze nazwy w certyfikatach i aliasach są identyfikatorami zgodności.
+
+**Aktualizacja 2026-12-07 (publikacja w Google Play):** Android applicationId zmieniono z `pl.novanotes.nova_notes` na `pl.silique.app` i usunięto z Androida wewnętrzny auto-aktualizator APK (aktualizacje tylko z Play). Stara nazwa pakietu pozostaje wyłącznie faktem historycznym wydań do 0.2.68+77; nowy pakiet to świeża instalacja, więc przenosiny danych opisuje [migration-android-package.md](migration-android-package.md).
 
 Domeny AEAD/HKDF `nova:1:…`, istniejące sloty kluczy `nova.*`, macOS service `pl.novanotes.keys` oraz GTK ID pozostają trwałymi identyfikatorami protokołu v1. Ich zmiana unieważniłaby dostęp do dotychczas zaszyfrowanych notatek. Nie są marką interfejsu. Poniższy jawny kontrakt obejmuje również instalację, migrację, podpis i historyczną proweniencję — nie obiecujemy usunięcia identyfikatorów kosztem danych.
 
 ## Wąskie wyjątki zgodności
 
 - Katalog poprzedniej instalacji rozpoznaje wyłącznie resolver migracji i jego rzeczywiste testy. Nazwy `nova.sqlite`, `nova.sqlite-wal`, `nova.sqlite-shm` pozostają wejściami bezpiecznej migracji/recovery; nie tworzą drugiego magazynu.
-- Android application ID i GTK ID oraz macOS bundle ID powyżej, sufiksy `.RunnerTests`, `-spks` i `-spki` zachowują instalację, sandbox i Sparkle.
+- GTK ID oraz macOS bundle ID powyżej, sufiksy `.RunnerTests`, `-spks` i `-spki` zachowują instalację, sandbox i Sparkle. Android application ID zmieniono 2026-12-07 na `pl.silique.app` (świeża instalacja, aktualizacje z Play — patrz [migration-android-package.md](migration-android-package.md)).
 - Sloty `nova.localKey`, `nova.session`, `nova.deviceName`, `nova.lastVault`, `nova.keys.v1` oraz rodziny `nova.account.` i `nova.identity.` zachowują oryginalne klucze, sesje i tombstones. Nie zmieniamy pełnych domen kryptograficznych ani ich parametrów.
 - Windows DPAPI zachowuje bieżącego użytkownika, dotychczasowe parametry/entropy i `flutter_secure_storage.dat`; nie ma resetu ani automatycznego fallbacku.
 - Alias podpisu Androida pozostaje bez zmiany. Historyczny certyfikat `Nova Notes Local Preview` zachowuje dokładnie te same bajty i designated requirement; nowa nazwa produktu nie uprawnia do rotacji podpisu.
@@ -38,7 +40,8 @@ czyta starą `nova:1:`. Każda notatka skonwertuje się przy pierwszym zapisie.
 | Slot pęku kluczy `nova.keys.v1` | **Migruje** do `silique.keys.v2` (kopia → potwierdzenie → usunięcie) |
 | Wewnętrzne sloty `nova.<x>` (session, deviceName, lastVault, account) | **Migrują** do `silique.<x>`; `nova.localKey` i `nova.identity.*` (nieodtwarzalne) **na końcu** |
 | Koperta konta `nova:1:account:*` i AAD parowania `nova:1:pairing` | **Zostają** na zawsze |
-| Platformowe identyfikatory zgodności (application/bundle ID, alias i certyfikat podpisu, kanał aktualizacji, wpis Keychain) | **Zostają** (identyfikatory zgodności, nie marka) |
+| Platformowe identyfikatory zgodności desktopu (macOS bundle ID, Keychain, alias i certyfikat podpisu, kanały aktualizacji) | **Zostają** (identyfikatory zgodności, nie marka) |
+| Android application ID (`pl.silique.app` od 2026-12-07) | **Zmieniony** — nowa instalacja, nie identyfikator trwałości danych; patrz [migration-android-package.md](migration-android-package.md) |
 | Namespace `silique:1:` (ukryte notatki, obrazy) | **Zostaje** bez zmian (inna domena) |
 | Fallback odczytu `nova:1:*` | **Zostaje**; jego usunięcie to **osobne wydanie** po potwierdzeniu właściciela |
 

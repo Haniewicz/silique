@@ -73,7 +73,7 @@ def main():
     env['JAVA_HOME'] = str(tools / 'jdk17/Contents/Home')
     build_tools = sorted((tools / 'android-sdk/build-tools').glob('*/aapt2'))[-1].parent
     metadata = subprocess.run([str(build_tools / 'aapt2'), 'dump', 'badging', str(args.android)], capture_output=True, text=True, check=True).stdout.splitlines()[0]
-    if f"versionName='{args.version}'" not in metadata or f"versionCode='{args.build}'" not in metadata or "name='pl.novanotes.nova_notes'" not in metadata:
+    if f"versionName='{args.version}'" not in metadata or f"versionCode='{args.build}'" not in metadata or "name='pl.silique.app'" not in metadata:
         raise ValueError('Android identity/version differs from release metadata.')
     signature_check = subprocess.run([str(build_tools / 'apksigner'), 'verify', '--print-certs', str(args.android)], env=env, check=True, capture_output=True, text=True)
     if '2021902e8c43d5c10059c9f0458ed8c1ac94fce86a488f7b46d0b0eb3467996e' not in signature_check.stdout:

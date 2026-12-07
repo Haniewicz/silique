@@ -21,9 +21,10 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        // Stable installed identity: changing it would create a separate app and lose access to existing data.
-        applicationId = "pl.novanotes.nova_notes"
+        // Application ID must equal the namespace so the app installs as one package.
+        // Changed 2026-12-07 to `pl.silique.app` (owner decision): a fresh install
+        // under the new identity; see docs/migration-android-package.md.
+        applicationId = "pl.silique.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

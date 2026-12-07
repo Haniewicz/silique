@@ -10,10 +10,11 @@ BRAND = re.compile(r'nova[ _.-]?notes', re.I)
 # none of these grant permission to reuse the former product name in UI copy.
 COMPAT = {
     'pl.novanotes.nova_notes': (
-        'android/app/build.gradle.kts', 'linux/CMakeLists.txt',
+        'linux/CMakeLists.txt',
         'linux-gtk4/CMakeLists.txt', 'tool/package_linux_gtk4.py',
         'tool/check_linux_settings_scroll.py', 'tool/prepare_update.py',
         'tool/test_prepare_update.py', 'docs/rebrand.md', 'docs/HANDOFF.md',
+        'docs/migration-android-package.md',
         'docs/0.2.19.md', 'docs/0.2.20.md', 'docs/0.2.22.md', 'docs/0.2.27.md',
         'docs/0.2.28.md', 'docs/0.2.29.md', 'docs/0.2.32.md',
         'docs/migration-signing-identity.md',
@@ -120,12 +121,12 @@ class BrandingCompatibility(unittest.TestCase):
     def test_allowlist_is_not_a_file_wide_branding_exemption(self):
         self.assertTrue(violations('lib/storage/native_storage.dart', "print('Nova Notes');"))
         self.assertTrue(violations('lib/ui/home.dart', "Text('pl.novanotes.nova_notes')"))
-        self.assertFalse(violations('android/app/build.gradle.kts', 'applicationId = "pl.novanotes.nova_notes"'))
+        self.assertFalse(violations('linux/CMakeLists.txt', 'set(APPLICATION_ID "pl.novanotes.nova_notes")'))
         self.assertTrue(violations('macos/Runner/Configs/AppInfo.xcconfig', 'PRODUCT_BUNDLE_IDENTIFIER = pl.novanotes.novaNotesReplacement'))
 
     def test_data_crypto_signing_identity_pins_remain(self):
         assignments = {
-            'android/app/build.gradle.kts': (r'^\s*applicationId\s*=\s*"([^"]+)"\s*$', 'pl.novanotes.nova_notes'),
+            'android/app/build.gradle.kts': (r'^\s*applicationId\s*=\s*"([^"]+)"\s*$', 'pl.silique.app'),
             'macos/Runner/Configs/AppInfo.xcconfig': (r'^PRODUCT_BUNDLE_IDENTIFIER\s*=\s*(\S+)\s*$', 'pl.novanotes.novaNotes'),
             'macos/Runner.xcodeproj/project.pbxproj': (r'^\s*PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);\s*$', 'pl.novanotes.novaNotes.RunnerTests'),
             'tool/macos_dmg.py': (r"^BUNDLE_ID\s*=\s*'([^']+)'\s*$", 'pl.novanotes.novaNotes'),
@@ -149,7 +150,7 @@ class BrandingCompatibility(unittest.TestCase):
                 # account and pairing envelopes stay nova:1 forever
                 'nova:1:account:', 'nova:1:pairing', '/.well-known/nova-notes',
             ],
-            'android/app/build.gradle.kts': ['applicationId = "pl.novanotes.nova_notes"'],
+            'android/app/build.gradle.kts': ['applicationId = "pl.silique.app"'],
             'macos/Runner/Configs/AppInfo.xcconfig': ['PRODUCT_BUNDLE_IDENTIFIER = pl.novanotes.novaNotes'],
             'tool/sign_macos.py': ['certificate leaf = H"{fingerprint}"', 'pl.novanotes.novaNotes', 'CN=Silique'],
             # macOS publisher leaf SHA-256, rotated 2026-11-10 to CN=Silique.
