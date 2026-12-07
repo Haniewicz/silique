@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -82,11 +83,12 @@ void main() {
         0,
         reason: 'Normal close must not enter the busy wait for an external read snapshot',
       );
-      expect(
-        storage.documents(note.vaultId)[note.id],
-        isNot(contains('Last edit at close')),
-        reason: 'note documents are sealed at rest',
-      );
+      final stored = storage.documents(note.vaultId)[note.id]!;
+      expect(stored, isNot(contains('Last edit at close')));
+      // The committed document is a real sealed envelope, not an empty/foreign
+      // string: same shape the reader decrypts.
+      final envelope = jsonDecode(stored) as Map<String, dynamic>;
+      expect(envelope.keys, containsAll(<String>['v', 'n', 'c', 'm']));
       expect(
         File('${dir.path}/silique.sqlite-wal').lengthSync(),
         greaterThan(0),

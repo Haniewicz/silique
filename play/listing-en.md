@@ -21,7 +21,7 @@ NO ACCOUNT, NO CLOUD
 Start writing immediately — no sign-up, no profile, no ads. Notes stay on your device and are never sent to us or to a cloud provider.
 
 ENCRYPTION ON THE DEVICE
-Every note's content (title, body, tags, folder) is encrypted on the device with AEAD encryption. Keys stay in the platform keystore (Android Keystore) and the app never writes plaintext note files. You can also set a notebook password — it is then required after a restart, and hidden notes and images have their own extra encryption layer. Sync with your own server is end-to-end encrypted — the server cannot read note content.
+Every note's content (title, body, tags, folder) is encrypted on the device with AEAD encryption, and the keys stay on the device — protected by the platform keystore or by a notebook password. The app never writes plaintext note files except for an explicit export you start yourself. Images are encrypted with the same notebook key, and hidden notes have their own password-protected layer. Sync with your own server is end-to-end encrypted — the server cannot read note content.
 
 NOTES THAT KEEP UP WITH YOU
 • Markdown editing with preview: headings, lists, emphasis, quotes, images

@@ -129,6 +129,7 @@ class Notebook {
   final unlocked = <String, List<int>>{};
   final notes = <String, Map<String, Note>>{};
   final _knownHeads = <String, List<String>>{};
+  bool _sealedLegacyDocument = false;
   final _names = <String, String>{};
   final _meta = <String, Json>{};
   Future<void> _tail = Future.value();
@@ -353,12 +354,14 @@ class Notebook {
     }
     await loadHiddenSettings();
     _deletingVaults.addAll((await storage.deletionIntents()).keys);
+    // Legacy plaintext mirrors are removed before any unlock: a failing or slow
+    // unlock must not delay deleting readable copies from older versions.
+    await storage.removeMarkdownMirrors();
     for (final vault in vaults.where(
       (v) => !v.protected && !vaultDeletionPending(v.id),
     )) {
       await unlock(vault);
     }
-    await storage.removeMarkdownMirrors();
     await storage.markInterruptedOperations();
     // Automatic resume fires only when a cached session already wired the api;
     // otherwise the app calls [resumeInterruptedOperations] once it is online.
@@ -1749,6 +1752,12 @@ class Notebook {
     for (final id in storage.documents(_hiddenVault(vault.id)).keys) {
       await _eraseNote(vault.id, id);
     }
+    if (_sealedLegacyDocument) {
+      _sealedLegacyDocument = false;
+      // Move former plaintext pages out of the WAL as well; best effort only,
+      // because a reader can keep the checkpoint busy until it closes.
+      storage.checkpointAfterMigration();
+    }
     _accessChanges.add(null);
   }
 
@@ -1838,6 +1847,16 @@ class Notebook {
     _knownHeads['${note.vaultId}:${note.id}'] = knownHeads;
   }
 
+  /// The unlocked key of [vaultId] or a typed failure. Every asynchronous step
+  /// yields to lock requests, so callers must re-check instead of using `!`.
+  List<int> _keyFor(String vaultId) {
+    final key = unlocked[vaultId];
+    if (key == null) {
+      throw StateError(tr('Vault jest zablokowany.', 'The vault is locked.'));
+    }
+    return key;
+  }
+
   /// Reads one local note document, sealing legacy plaintext documents in
   /// place. Older clients stored account-mode documents as plaintext JSON; the
   /// first read after the upgrade rewrites such a document with the vault key so
@@ -1875,11 +1894,18 @@ class Notebook {
           legacy['vaultId'] != vault.id) {
         rethrow;
       }
+      try {
+        Note.fromJson(legacy);
+      } catch (_) {
+        // Structurally not a legacy note document: never rewrite it silently.
+        throw error;
+      }
       storage.putDocument(
         vault.id,
         noteId,
         await crypto.seal(key, stored, context),
       );
+      _sealedLegacyDocument = true;
       return stored;
     }
   }
@@ -1902,7 +1928,7 @@ class Notebook {
       noteId: note.id,
       parents: parents,
       payload: await crypto.seal(
-        unlocked[note.vaultId]!,
+        _keyFor(note.vaultId),
         jsonEncode(note.toJson()),
         placeholder.aad,
       ),
@@ -2011,7 +2037,7 @@ class Notebook {
   }) async {
     final noteId = journalDate == null
         ? _uuid.v4()
-        : await crypto.stableId(unlocked[vaultId]!, 'journal:$journalDate');
+        : await crypto.stableId(_keyFor(vaultId), 'journal:$journalDate');
     final existing = notes[vaultId]?[noteId];
     if (existing != null && !existing.deleted) return existing;
     final note = Note(
@@ -2373,7 +2399,7 @@ class Notebook {
         'mode': 'account',
         'wrapped': await crypto.seal(
           accountKey!,
-          base64Encode(unlocked[vault.id]!),
+          base64Encode(_keyFor(vault.id)),
           'silique:2:vault-key:${vault.id}',
         ),
       });

@@ -10,12 +10,16 @@ lokalnie były tylko notatniki z hasłem, notatki ukryte i obrazy.
 - Każdy dokument notatki jest pieczętowany kluczem notatnika (AEAD,
   AAD `silique:2:local-note:<vaultId>:<noteId>`), także w notatniku
   automatycznie odblokowywanym.
-- Klucz notatnika jest opakowany kluczem urządzenia (`localKey`) w systemowym
-  magazynie kluczy; notatnik z dodatkowym hasłem wymaga hasła po restarcie,
-  pozostałe odblokowują się automatycznie.
+- Klucz notatnika jest opakowany kluczem instalacji (`localKey`). Gdzie leży ten
+  klucz, zależy od trybu poświadczeń: systemowy magazyn kluczy (Android Keystore,
+  macOS Keychain, Windows DPAPI, Linux Secret Service) albo — w trybie `local`
+  i w starszych instalacjach po odmowie migracji — prywatny plik JSON aplikacji
+  (słabsza ochrona, nadal sandbox). Notatnik z dodatkowym hasłem wyprowadza klucz
+  z hasła (Argon2id, 64 MiB/3 iteracje), nie zapisując go na dysku.
 - Rewizje synchronizacji były i są pieczętowane niezależnie (E2EE); protokół,
   serwer i format rewizji bez zmian.
-- Notatki ukryte i obrazy zachowują dotychczasowe, osobne szyfrowanie.
+- Obrazy (manifest i chunki) są pieczętowane tym samym kluczem notatnika co
+  notatki; osobna warstwa hasłowa dotyczy wyłącznie notatek ukrytych.
 
 ## Migracja istniejących danych
 
@@ -31,6 +35,9 @@ lokalnie były tylko notatniki z hasłem, notatki ukryte i obrazy.
   (to funkcja eksportu, nie kopia robocza).
 
 ## Czego to nie obejmuje
+
+- Jawnego Markdown z eksportu/udostępnienia — to funkcja inicjowana przez
+  użytkownika, tworząca kopię poza modelem szyfrowania.
 
 - Nazwa notatnika (wyświetlana) i ustawienia interfejsu (skróty, motyw) mogą
   być zapisane lokalnie jawnie — nie są treścią notatek.

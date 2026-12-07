@@ -21,7 +21,7 @@ BEZ KONTA I BEZ CHMURY
 Zacznij pisać od razu — bez rejestracji, bez profilu, bez reklam. Notatki zostają na urządzeniu i nie są wysyłane do nas ani do żadnego dostawcy chmury.
 
 SZYFROWANIE NA URZĄDZENIU
-Treść każdej notatki (tytuł, tekst, tagi, folder) jest szyfrowana na urządzeniu szyfrowaniem AEAD. Klucze zostają w systemowym magazynie kluczy (Android Keystore), a aplikacja nie zapisuje jawnych plików z notatkami. Możesz dodatkowo ustawić hasło notatnika — wtedy po restarcie trzeba je podać, a notatki ukryte i obrazy mają osobną warstwę szyfrowania. Synchronizacja z Twoim serwerem jest szyfrowana end-to-end — serwer nie odczyta treści notatek.
+Treść każdej notatki (tytuł, tekst, tagi, folder) jest szyfrowana na urządzeniu szyfrowaniem AEAD, a klucze zostają na urządzeniu — chronione systemowym magazynem kluczy lub hasłem notatnika. Aplikacja nie zapisuje jawnych plików z notatkami poza jawnym eksportem, który sam uruchomisz. Obrazy są szyfrowane tym samym kluczem notatnika, a ukryte notatki mają osobną warstwę hasłową. Synchronizacja z Twoim serwerem jest szyfrowana end-to-end — serwer nie odczyta treści notatek.
 
 NOTATKI, KTÓRE ROZUMIESZ
 • Markdown z podglądem: nagłówki, listy, pogrubienie, cytaty, obrazy

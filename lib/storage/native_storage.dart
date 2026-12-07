@@ -137,8 +137,9 @@ class StorageOpenFailure implements Exception {
   String toString() => reason;
 }
 
-/// The SQLite transaction is authoritative. Markdown exports are recoverable
-/// mirrors; a failed mirror never discards a committed revision or outbox item.
+/// The SQLite transaction is authoritative. Note documents are sealed; legacy
+/// plaintext Markdown mirrors are cleaned up, never written, and user-requested
+/// exports are the only plaintext Markdown the app produces.
 class NativeStorage implements NoteStorage {
   /// Name of the folder created inside the platform Documents directory.
   static const vaultsFolderName = 'Silique Vaults';
@@ -490,11 +491,8 @@ class NativeStorage implements NoteStorage {
         if (file.existsSync()) file.copySync('${stage.path}/$name$suffix');
       }
       // The shared-memory index is deliberately not copied: SQLite rebuilds it
-      // from the log, and a stale index is the only part that would lie.
-      final markdown = Directory('${source.path}/markdown');
-      if (markdown.existsSync()) {
-        _copyTreeWithoutLinks(markdown.path, '${stage.path}/markdown');
-      }
+      // from the log, and a stale index is the only part that would lie. Legacy
+      // plaintext mirrors are not propagated either; startup removes them.
       final documents = _verifyRelocatedCopy(
         '${stage.path}/$name',
         source.path,
@@ -570,17 +568,7 @@ class NativeStorage implements NoteStorage {
   }
 
   /// Copies a Markdown mirror byte-for-byte. Links are skipped, never followed.
-  static void _copyTreeWithoutLinks(String from, String to) {
-    Directory(to).createSync(recursive: true);
-    for (final entry in Directory(from).listSync(followLinks: false)) {
-      final name = entry.uri.pathSegments.where((part) => part.isNotEmpty).last;
-      if (entry is File) {
-        entry.copySync('$to/$name');
-      } else if (entry is Directory) {
-        _copyTreeWithoutLinks(entry.path, '$to/$name');
-      }
-    }
-  }
+
 
   /// Checkpoints a legacy `nova.sqlite` WAL before renaming, so no journal
   /// frames are lost or carry a stale path across the rename.
@@ -1464,20 +1452,62 @@ class NativeStorage implements NoteStorage {
   }
 
   @override
-  /// Removes the legacy plaintext Markdown mirror tree.
+  /// Removes the legacy plaintext Markdown mirror files.
   ///
-  /// Older versions wrote an unencrypted `.md` copy of every note of an
-  /// unprotected vault. The mirror is gone from newer clients, so this cleanup
-  /// runs once at startup and never follows a symlink out of the app directory.
+  /// Older versions wrote an unencrypted `<noteId>.md` copy of every note of an
+  /// unprotected vault. Only files inside UUID-named vault directories are
+  /// touched (never symlinks, never unknown user files), and empty directories
+  /// are removed afterwards. Runs before any unlock, so a failing unlock cannot
+  /// keep readable copies on disk.
   Future<void> removeMarkdownMirrors() async {
     final directory = Directory('$root/markdown');
     final type = FileSystemEntity.typeSync(directory.path, followLinks: false);
-    if (type == FileSystemEntityType.notFound) return;
     if (type != FileSystemEntityType.directory) return;
+    final uuid = RegExp(
+      r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$',
+    );
     try {
-      directory.deleteSync(recursive: true);
-    } catch (_) {
-      // Best effort: a mirror that cannot be removed changes nothing else.
+      for (final vaultEntry in directory.listSync(followLinks: false)) {
+        if (vaultEntry is! Directory) continue;
+        final vaultName = vaultEntry.uri.pathSegments
+            .where((part) => part.isNotEmpty)
+            .last;
+        if (!uuid.hasMatch(vaultName)) continue;
+        for (final entry in vaultEntry.listSync(followLinks: false)) {
+          if (entry is! File) continue;
+          final name = entry.uri.pathSegments.last;
+          if (!name.endsWith('.md') && !name.endsWith('.md.tmp')) continue;
+          try {
+            entry.deleteSync();
+          } on FileSystemException catch (error) {
+            stderr.writeln('Silique: legacy mirror not removed: $error');
+          }
+        }
+        try {
+          if (vaultEntry.listSync(followLinks: false).isEmpty) {
+            vaultEntry.deleteSync();
+          }
+        } on FileSystemException catch (error) {
+          stderr.writeln('Silique: legacy mirror directory not removed: $error');
+        }
+      }
+      // Only a now-empty mirror root is removed; unknown user files keep it.
+      if (directory.listSync(followLinks: false).isEmpty) {
+        directory.deleteSync();
+      }
+    } on FileSystemException catch (error) {
+      stderr.writeln('Silique: legacy mirror cleanup failed: $error');
+    }
+  }
+
+  /// Best-effort WAL truncation after sealing legacy plaintext documents, so
+  /// their old pages do not linger in the log until the next clean close.
+  @override
+  void checkpointAfterMigration() {
+    try {
+      db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch (error) {
+      stderr.writeln('Silique: migration checkpoint deferred: $error');
     }
   }
 

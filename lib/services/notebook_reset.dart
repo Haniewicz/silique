@@ -341,16 +341,13 @@ extension NotebookReset on Notebook {
   Future<Note?> _localDocument(Vault vault, String noteId) async {
     final raw = storage.documents(vault.id)[noteId];
     if (raw == null) return null;
-    final json = vault.protected
-        ? jsonDecode(
-            await crypto.open(
-              unlocked[vault.id]!,
-              raw,
-              'silique:2:local-note:${vault.id}:$noteId',
-            ),
-          )
-        : jsonDecode(raw);
-    return Note.fromJson(json as Json);
+    final text = await _readLocalDocument(
+      vault,
+      _keyFor(vault.id),
+      noteId,
+      raw,
+    );
+    return Note.fromJson(jsonDecode(text) as Json);
   }
 
   /// Writes the source-of-truth marker as the last reset step: one revision
@@ -609,7 +606,7 @@ extension NotebookReset on Notebook {
       final fingerprint = jsonEncode(headNote.toJson()..remove('updatedAt'));
       if (!seen.add(fingerprint)) continue;
       final copyId = await crypto.stableId(
-        unlocked[vault.id]!,
+        _keyFor(vault.id),
         'pre-reset:$noteId:${head.id}',
       );
       if (notes[vault.id]?.containsKey(copyId) == true) continue;

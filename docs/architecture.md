@@ -4,7 +4,7 @@
 
 `lib/services`: repozytorium notatek i silnik synchronizacji; HTTP transport. `lib/storage`: natywne adaptery SQLite, pliki, systemowy magazyn kluczy, haszowanie w izolacie oraz obsługa okna. `lib/ui`: interfejs i ekran ustawień. Riverpod dostarcza repozytorium. Protokół v1 jest udokumentowany w obu repozytoriach.
 
-Wybrano niewielki jawny adapter sqlite3 zamiast generowanych modeli Drift. Granica NoteStorage pozwala dodać adapter Drift lub IndexedDB/OPFS bez zmiany domeny. Wyszukiwanie działa lokalnie na odblokowanych dokumentach; chroniony tekst nie jest zapisywany w jawnym indeksie. Zewnętrzne zmiany kopii .md nie są automatycznie obserwowane; import i eksport są jawne.
+Wybrano niewielki jawny adapter sqlite3 zamiast generowanych modeli Drift. Granica NoteStorage pozwala dodać adapter Drift lub IndexedDB/OPFS bez zmiany domeny. Wyszukiwanie działa lokalnie na odblokowanych dokumentach; chroniony tekst nie jest zapisywany w jawnym indeksie. Notatki są pieczętowane lokalnie (AEAD kluczem notatnika); import i eksport Markdown są jawne i inicjowane przez użytkownika.
 
 ## Klucze
 
@@ -14,7 +14,7 @@ Klucze vaultów mają 32 losowe bajty, AES-256-GCM z losowym nonce i AAD wiąż�
 
 Parowanie: X25519 + HKDF-SHA256, osobna tożsamość instalacji dla serwera i konta. Oba klucze publiczne i identyfikatory są związane kontekstem. Zaufane urządzenie przekazuje Account Master Key dopiero po ręcznej weryfikacji całego kodu na obu ekranach. Konto odzyskuje się również osobnym losowym kluczem odzyskiwania, którego serwer nie otrzymuje.
 
-Chronione notatki, ich nazwy, foldery, tagi i metadane są zaszyfrowane lokalnie; wyszukiwanie działa w RAM. Standardowe notatki mają jawne kopie .md, co wymaga systemowego szyfrowania dysku. Blokada chronionego vaulta usuwa dane z aktywnego edytora i jego historii undo; Dart nie gwarantuje wyzerowania wszystkich kopii pamięci. Eksport tworzy jawną kopię na wyraźne żądanie.
+Wszystkie notatki — treść, tytuły, foldery, tagi i metadane — są zaszyfrowane lokalnie kluczem notatnika; wyszukiwanie działa w RAM. Klucz notatnika jest chroniony systemowym magazynem kluczy, prywatnym plikiem aplikacji (tryb local) albo hasłem notatnika (Argon2id). Notatki ukryte mają osobną warstwę hasłową, obrazy używają klucza notatnika. Blokada chronionego vaulta usuwa dane z aktywnego edytora i jego historii undo; Dart nie gwarantuje wyzerowania wszystkich kopii pamięci. Eksport tworzy jawną kopię na wyraźne żądanie.
 
 ## Synchronizacja
 

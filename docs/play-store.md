@@ -76,13 +76,17 @@ w APK z GitHuba (aktualizacje między kanałami i zgodność podpisów).
 ## Model szyfrowania (stan po 2026-12-07)
 
 - Każda notatka (tytuł, treść, tagi, folder) jest szyfrowana lokalnie AEAD
-  kluczem notatnika; klucz jest opakowany kluczem urządzenia w systemowym
-  magazynie kluczy. Notatniki z dodatkowym hasłem wymagają hasła po restarcie,
-  pozostałe odblokowują się automatycznie przez systemowy magazyn.
+  kluczem notatnika. Klucz notatnika jest opakowany kluczem instalacji, który
+  zależy od trybu poświadczeń: systemowy magazyn kluczy (Android Keystore,
+  macOS Keychain, Windows DPAPI, Secret Service), a w trybie `local` — prywatny
+  plik aplikacji (słabsza ochrona, nadal sandbox). Notatnik z dodatkowym hasłem
+  wyprowadza klucz z hasła (Argon2id) i nie zapisuje go w ogóle.
 - Aplikacja nie zapisuje już jawnych plików `.md`; starsze kopie lustrzane są
   usuwane przy pierwszym uruchomieniu nowej wersji, a jawne dokumenty z
   poprzednich wersji są przepieczętowywane przy pierwszym odblokowaniu.
-- Synchronizacja jest szyfrowana end-to-end (serwer widzi techniczne metadane).
+- Obrazy są szyfrowane tym samym kluczem notatnika (manifest + chunki); notatki
+  ukryte mają dodatkową warstwę hasłową. Synchronizacja jest szyfrowana
+  end-to-end (serwer widzi techniczne metadane).
 - Ustawienia interfejsu (skróty, motyw) nie są notatkami i mogą być zapisane
   lokalnie jawnie.
 
@@ -112,11 +116,13 @@ gh run download <RUN_ID> -R Haniewicz/silique-releases -n silique-play-aab
 Workflow w podsumowaniu runu podaje `package`, `versionCode`, `versionName`,
 SHA-256 certyfikatu i SHA-256 bundle'a. Artefakt: `app-release.aab`.
 
-Ograniczenia Play: `versionCode` musi rosnąć przy każdym uploadzie; pierwszy
-upload może mieć build 77 (obecny), następne 78, 79… `versionName` nie musi
-rosnąć, ale trzymamy go spójnie z wydaniami GitHub.
+Ograniczenia Play: `versionCode` musi rosnąć przy każdym uploadzie. Publiczne
+wydanie GitHub `0.2.68+77` (2026-12-05) nie zawiera szyfrowania lokalnego,
+dlatego pierwszy upload do Play to **0.2.69+78** (commit z bumpem), następne
+79, 80… `versionName` trzymamy spójnie z wydaniami GitHub.
 
-Weryfikacja lokalna (opcjonalna, na maszynie z keystore):
+Weryfikacja lokalna (opcjonalna, na maszynie z keystore) — AAB z workflow musi
+mieć `versionCode` 78 lub wyższy:
 
 ```sh
 flutter build appbundle --release           # android/key.properties musi istnieć
@@ -167,10 +173,12 @@ java -jar bundletool-all-1.18.1.jar dump manifest --bundle "$B" --module base | 
 - **Link do polityki w aplikacji**: Play wymaga polityki w listingu; dla
   aplikacji z deklaracjami danych warto dodać też link w Ustawieniach
   (obecnie brak — zadanie do backlogu).
-- **Data safety — szyfrowanie**: notatki są szyfrowane na urządzeniu (AEAD,
-  klucz w systemowym magazynie kluczy), a synchronizacja jest szyfrowana
-  end-to-end. Deweloper nie zbiera danych; „encrypted in transit" dotyczy
-  wyłącznie ruchu do serwera wskazanego przez użytkownika (HTTPS).
+- **Data safety — szyfrowanie**: notatki są szyfrowane na urządzeniu (AEAD;
+  klucz chroniony przez systemowy magazyn kluczy, prywatny plik aplikacji albo
+  hasło notatnika — zależnie od konfiguracji), a synchronizacja jest szyfrowana
+  end-to-end. Eksport/udostępnienie tworzy jawną kopię na żądanie użytkownika.
+  Deweloper nie zbiera danych; „encrypted in transit" dotyczy wyłącznie ruchu do
+  serwera wskazanego przez użytkownika (HTTPS).
 - **Government/news/health/financial features**: nie.
 - **Permissions**: po usunięciu auto-aktualizatora nie ma wrażliwych uprawnień;
   ewentualne ostrzeżenia Play (np. 16 KB page size) obsłuż zgodnie z raportem
@@ -198,7 +206,7 @@ synchronizacja). Nie dodawaj tekstu „wkrótce" ani fałszywych funkcji.
 - [ ] deklaracja Foreground service (dataSync) w App content
 - [ ] polityka prywatności publiczna, z uzupełnionym e-mailem
 - [ ] app signing key = istniejący keystore (`keytool -list` potwierdza alias)
-- [ ] AAB z workflow, cert `2021902e…`, `versionCode` = 77
+- [ ] AAB z workflow, cert `2021902e…`, `versionCode` = 78 (0.2.69)
 - [ ] store listing PL+EN, ikona, feature graphic, zrzuty
 - [ ] Data safety / content rating / target audience wypełnione
 - [ ] internal testing: instalacja z Play na jednym urządzeniu

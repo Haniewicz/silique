@@ -89,6 +89,53 @@ void main() {
     await reopened.close();
   });
 
+  test('legacy mirror cleanup keeps files that are not mirror notes', () async {
+    final dir = Directory.systemTemp.createTempSync('silique-legacy-mirror-keep-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final keys = MemoryKeys();
+    final repo = notebook(dir, keys);
+    await repo.initialize();
+    await repo.createVault('Osobiste');
+    final vault = repo.vaults.single;
+    await repo.createNote(vault.id);
+    final unrelated = File('${dir.path}/markdown/${vault.id}/notes.txt')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('not a mirror');
+    final userFile = File('${dir.path}/markdown/my-notes/custom.md')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('# user file');
+    await repo.close();
+
+    final reopened = notebook(dir, keys);
+    await reopened.initialize();
+    expect(unrelated.existsSync(), true);
+    expect(userFile.existsSync(), true);
+    await reopened.close();
+  });
+
+  test('a corrupt local document fails closed instead of being migrated', () async {
+    final dir = Directory.systemTemp.createTempSync('silique-corrupt-doc-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final keys = MemoryKeys();
+    final repo = notebook(dir, keys);
+    await repo.initialize();
+    await repo.createVault('Osobiste');
+    final vault = repo.vaults.single;
+    final note = await repo.createNote(vault.id);
+    await repo.save(note.copyWith(body: 'valid'));
+    await repo.close();
+
+    final raw = NativeStorage(dir.path);
+    raw.db.execute(
+      'UPDATE documents SET data=? WHERE vault_id=? AND note_id=?',
+      ['{"not":"an envelope","id":"${note.id}","vaultId":"${vault.id}"}', vault.id, note.id],
+    );
+    await raw.close();
+
+    final reopened = notebook(dir, keys);
+    await expectLater(reopened.initialize(), throwsA(isA<FormatException>()));
+  });
+
   test('startup removes a legacy plaintext mirror tree', () async {
     final dir = Directory.systemTemp.createTempSync('silique-legacy-mirror-');
     addTearDown(() => dir.deleteSync(recursive: true));

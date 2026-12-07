@@ -49,6 +49,9 @@ abstract interface class NoteStorage {
 
   /// Removes the legacy plaintext Markdown mirror tree, if a workspace still has one.
   Future<void> removeMarkdownMirrors();
+
+  /// Best-effort WAL truncation after sealing legacy plaintext documents.
+  void checkpointAfterMigration();
   void removeDocument(String vaultId, String noteId);
   List<Revision> revisions(String vaultId, {String? noteId});
   void putRevision(Revision revision, {bool pending = false});

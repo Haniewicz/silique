@@ -146,7 +146,7 @@ extension _HiddenSync on Notebook {
     if (_hiddenPasswordSalt != null) {
       final config = await _localHiddenConfig();
       final wireId = await crypto.stableId(
-        unlocked[vault.id]!,
+        _keyFor(vault.id),
         'hidden-config:${config['id']}',
       );
       if (storage.revisions(vault.id, noteId: wireId).isEmpty) {
@@ -163,7 +163,7 @@ extension _HiddenSync on Notebook {
           noteId: wireId,
           parents: [],
           payload: await crypto.seal(
-            unlocked[vault.id]!,
+            _keyFor(vault.id),
             jsonEncode({'type': configKind, 'config': config}),
             placeholder.aad,
           ),

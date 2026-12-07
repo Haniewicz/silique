@@ -1,5 +1,6 @@
 // Independent review: see docs/workspace-review-2026-10-20.md.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -133,12 +134,13 @@ void main() {
         data.repo.notes[data.note.vaultId]![data.note.id]!.title,
         'Last keystrokes before update',
       );
-      // The stored document is sealed: the latest title exists in memory and in
-      // the sealed payload, never as readable text in the local database.
-      expect(
-        data.repo.storage.documents(data.note.vaultId)[data.note.id],
-        isNot(contains('Last keystrokes before update')),
-      );
+      // The stored document is a sealed envelope: the latest title exists in
+      // memory and in the sealed payload, never as readable text in the database.
+      final stored =
+          data.repo.storage.documents(data.note.vaultId)[data.note.id]!;
+      expect(stored, isNot(contains('Last keystrokes before update')));
+      final envelope = jsonDecode(stored) as Map<String, dynamic>;
+      expect(envelope.keys, containsAll(<String>['v', 'n', 'c', 'm']));
       await tester.pumpWidget(const SizedBox());
     },
   );
