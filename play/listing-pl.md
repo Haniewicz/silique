@@ -9,7 +9,7 @@ Silique — prywatne notatki
 ## Krótki opis (≤80)
 
 ```
-Zaszyfrowane notatki Markdown z synchronizacją z Twoim serwerem.
+Prywatne notatki Markdown z opcjonalną synchronizacją z Twoim serwerem.
 ```
 
 ## Pełny opis (≤4000)
@@ -20,8 +20,8 @@ Silique to prywatny notatnik Markdown, w którym notatki są szyfrowane na Twoim
 BEZ KONTA I BEZ CHMURY
 Zacznij pisać od razu — bez rejestracji, bez profilu, bez reklam. Notatki zostają na urządzeniu i nie są wysyłane do nas ani do żadnego dostawcy chmury.
 
-SZYFROWANIE END-TO-END
-Treść notatek, foldery i obrazy są szyfrowane nowoczesnym szyfrowaniem AEAD, a klucze pozostają na urządzeniu, chronione przez systemowy magazyn kluczy (Android Keystore). Dodatkowo możesz zablokować wybrane notatki hasłem (sekcja „Ukryte").
+PRYWATNOŚĆ I SZYFROWANIE
+Notatki trzymamy w prywatnej pamięci aplikacji — bez chmury i bez wysyłania do nas. Możesz dodatkowo ustawić hasło notatnika: wtedy treść notatek, ukryte notatki i obrazy są szyfrowane na urządzeniu (AEAD), a klucze zostają w systemowym magazynie kluczy (Android Keystore). Synchronizacja z Twoim serwerem jest szyfrowana end-to-end — serwer nie odczyta treści notatek.
 
 NOTATKI, KTÓRE ROZUMIESZ
 • Markdown z podglądem: nagłówki, listy, pogrubienie, cytaty, obrazy
@@ -34,7 +34,7 @@ NOTATKI, KTÓRE ROZUMIESZ
 • Jasny i ciemny motyw, ustawienia wyglądu
 
 SYNCHRONIZACJA — TYLKO TAM, GDZIE CHCESZ
-Synchronizacja jest opcjonalna i działa z serwerem, który sam wskażesz (np. własnym). Serwer widzi wyłącznie zaszyfrowane dane i nie może odczytać Twoich notatek. Możesz używać aplikacji całkowicie offline.
+Synchronizacja jest opcjonalna i działa z serwerem, który sam wskażesz (np. własnym). Serwer widzi zaszyfrowaną treść notatek oraz techniczne metadane potrzebne do synchronizacji (identyfikatory, czasy, rozmiary); nie może odczytać treści. Możesz używać aplikacji całkowicie offline.
 
 PRYWATNOŚĆ
 • brak reklam, analityki i trackerów

@@ -9,7 +9,7 @@ Silique — private notes
 ## Short description (≤80)
 
 ```
-Encrypted Markdown notes with optional sync to your own server.
+Private Markdown notes with optional sync to your own server.
 ```
 
 ## Full description (≤4000)
@@ -20,8 +20,8 @@ Silique is a private Markdown notebook that encrypts your notes on your own devi
 NO ACCOUNT, NO CLOUD
 Start writing immediately — no sign-up, no profile, no ads. Notes stay on your device and are never sent to us or to a cloud provider.
 
-END-TO-END ENCRYPTION
-Note content, folders and images are encrypted with modern AEAD encryption, and the keys stay on the device, protected by the platform keystore (Android Keystore). You can also lock selected notes behind a password (the "Hidden" section).
+PRIVACY AND ENCRYPTION
+Notes live in the app's private storage — no cloud, nothing sent to us. You can also set a notebook password: its note content, hidden notes and images are then encrypted on the device (AEAD) and the keys stay in the platform keystore (Android Keystore). Sync with your own server is end-to-end encrypted — the server cannot read note content.
 
 NOTES THAT KEEP UP WITH YOU
 • Markdown editing with preview: headings, lists, emphasis, quotes, images
@@ -34,7 +34,7 @@ NOTES THAT KEEP UP WITH YOU
 • Light and dark themes, appearance settings
 
 SYNC ONLY WHERE YOU CHOOSE
-Synchronization is optional and works with a server you provide (for example your own). That server only ever sees encrypted data and cannot read your notes. The app works fully offline.
+Synchronization is optional and works with a server you provide (for example your own). That server only sees encrypted note content plus the technical metadata needed for sync (identifiers, timestamps, sizes); it cannot read the notes. The app works fully offline.
 
 PRIVACY
 • no ads, no analytics, no trackers

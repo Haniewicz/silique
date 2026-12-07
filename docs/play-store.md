@@ -9,9 +9,10 @@ i usuniętym wewnętrznym auto-aktualizatorem (aktualizacje tylko z Play — pat
 - `applicationId = "pl.silique.app"` i `namespace` — **nazwa pakietu jest
   trwała** w Play, więc nie zmieniaj jej po pierwszym uploadzie.
 - Workflow **`android-play.yml`** w `Haniewicz/silique-releases`: buduje podpisany
-  AAB z podanego SHA, weryfikuje certyfikat (`2021902e…3467996e`), pakiet,
-  `versionCode` i `versionName` (pinned bundletool 1.18.1), publikuje artefakt
-  `silique-play-aab`. Nie publikuje wydania i nie dotyka kanałów aktualizacji.
+  AAB z podanego SHA, weryfikuje certyfikat (`2021902e…3467996e`), pakiet
+  `pl.silique.app`, `versionCode` w zakresie 77…2 100 000 000 oraz `versionName`
+  (pinned bundletool 1.18.1), publikuje artefakt `silique-play-aab`.
+  Nie publikuje wydania i nie dotyka kanałów aktualizacji.
 - Polityka prywatności: <https://haniewicz.github.io/silique-privacy/>
   (źródło: `Haniewicz/silique-privacy`; **przed zgłoszeniem uzupełnić e-mail**).
 - Tożsamość podpisu: ten sam keystore co dla APK (`keyAlias=nova-notes`,
@@ -59,13 +60,26 @@ w APK z GitHuba (aktualizacje między kanałami i zgodność podpisów).
    Wgraj `app-signing.zip`. **Nie zgaduj aliasu** — potwierdź `keytool -list`.
 3. AAB podpisujesz tym samym keystore (Play pozwala użyć klucza app signing jako
    upload key; opcjonalnie wygeneruj później osobny upload key i dodaj go do
-   sekretów CI — wtedy buduj AAB nowym kluczem).
+   sekretów CI — wtedy workflow musi podpisywać AAB nowym kluczem i **pin
+   certyfikatu `2021902e…` w `android-play.yml` trzeba zmienić** na certyfikat
+   upload key, bo `keytool -printcert` na AAB pokaże już inny certyfikat).
 4. **Kopia klucza jest warunkiem życia aplikacji**: utrata własnego app signing
    key = brak możliwości aktualizacji. Alternatywa: pozwól Google wygenerować
    klucz, a do dystrybucji poza sklepem pobieraj podpisany universal APK z
    Play Console (wtedy zmienia się proces kanału GitHub — decyzja właściciela).
-5. Jeśli keystore zgubisz/kradzież: **upload key** da się zresetować, własny
-   app signing key — nie.
+5. Jeśli keystore zgubisz/kradzież: **upload key** da się zresetować, a własny
+   app signing key da się *teoretycznie* wymienić przez Play (key upgrade), ale
+   to skomplikowana procedura i nie jest awaryjnym planem — traktuj klucz jako
+   nieodwracalny. Certyfikat jest ważny do 2054-03-06 (Play nie wymaga rotacji
+   przed 2033).
+
+## 3a. Push zatwierdzonych commitów (wymagane)
+
+Workflow checkoutuje źródło z **publicznego** `Haniewicz/silique` i podaje pełny
+SHA — commit musi być wypchnięty, inaczej checkout skończy się błędem 422.
+Kolejność zgodna z polityką repo: bump `pubspec.yaml`, notatki `docs/<wersja>.md`,
+merge `dev`→`main`, `git push origin main` (albo push gałęzi, z której SHA ma
+być budowany). Lokalne commity `dev` bez pusha nie istnieją dla CI.
 
 ## 4. Budowanie AAB
 
@@ -115,6 +129,14 @@ java -jar bundletool-all-1.18.1.jar dump manifest --bundle "$B" --module base | 
 - **Privacy policy**: `https://haniewicz.github.io/silique-privacy/`
   (uzupełnij najpierw e-mail w `index.html`).
 - **Ads**: „No, my app does not contain ads".
+- **Foreground service** (dla target API 36): zadeklaruj typ **dataSync**,
+  opis celu (synchronizacja notatek) i, jeśli konsola poprosi, krótkie wideo
+  demonstracyjne. Manifest ma `FOREGROUND_SERVICE_DATA_SYNC` i
+  `SiliqueSyncService`. Wymagania:
+  <https://support.google.com/googleplay/android-developer/answer/13392821>.
+- **Countries/regions**: wybierz kraje dystrybucji (start: Polska + wybrane).
+- **Store settings**: kategoria (Productivity lub Tools), dane kontaktowe
+  dewelopera, e-mail wsparcia, adres strony.
 - **Data safety** (wersja bez publicznego serwera dewelopera): aplikacja
   **nie zbiera** danych użytkownika i nie udostępnia ich deweloperowi; dane
   notatek są lokalne i szyfrowane; synchronizacja opcjonalna wyłącznie
@@ -126,6 +148,17 @@ java -jar bundletool-all-1.18.1.jar dump manifest --bundle "$B" --module base | 
 - **Target audience**: grupy 13+ (nie zaznaczaj poniżej 13 — Families policy);
   **content rating**: ankieta IARC → kategoria Productivity/Utility, brak
   treści wrażliwych → zwykle „Everyone"/PEGI 3.
+- **Target API**: aplikacja ma targetSdk 36 (spełnia wymóg Play dla nowych
+  aplikacji). Sprawdź ostrzeżenia w pre-launch report (np. 16 KB pages —
+  biblioteki mają `p_align ≥ 0x4000`, zgodnie).
+- **Link do polityki w aplikacji**: Play wymaga polityki w listingu; dla
+  aplikacji z deklaracjami danych warto dodać też link w Ustawieniach
+  (obecnie brak — zadanie do backlogu).
+- **Data safety — szyfrowanie**: w tej aplikacji lokalne notatniki **bez hasła
+  nie są szyfrowane** (sandbox OS), hasło notatnika szyfruje treść/obrazy,
+  a synchronizacja jest szyfrowana end-to-end. Odpowiadaj zgodnie z tym stanem;
+  przy pytaniu „encrypted in transit" dotyczy to sync (HTTPS), nie danych
+  lokalnych.
 - **Government/news/health/financial features**: nie.
 - **Permissions**: po usunięciu auto-aktualizatora nie ma wrażliwych uprawnień;
   ewentualne ostrzeżenia Play (np. 16 KB page size) obsłuż zgodnie z raportem
@@ -148,6 +181,9 @@ synchronizacja). Nie dodawaj tekstu „wkrótce" ani fałszywych funkcji.
 
 - [ ] konto zweryfikowane, $25 opłacone
 - [ ] aplikacja utworzona z `pl.silique.app` (konsola przyjęła nazwę)
+- [ ] bump wersji + notatki + merge `dev`→`main` + **push** do `Haniewicz/silique`
+- [ ] odcisk app signing key w Play Console = `2021902e8c43…3467996e`
+- [ ] deklaracja Foreground service (dataSync) w App content
 - [ ] polityka prywatności publiczna, z uzupełnionym e-mailem
 - [ ] app signing key = istniejący keystore (`keytool -list` potwierdza alias)
 - [ ] AAB z workflow, cert `2021902e…`, `versionCode` = 77
