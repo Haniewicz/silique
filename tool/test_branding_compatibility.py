@@ -37,7 +37,8 @@ COMPAT = {
     # macOS signing identity rotation. Narrow literal, sign/scoping only.
     'nova-notes': (
         'docs/migration-signing-identity.md', 'docs/HANDOFF.md',
-        'tool/make_signing_identity.sh',
+        'tool/make_signing_identity.sh', 'docs/releases.md',
+        'docs/play-store.md',
     ),
     # Legacy data-directory name (persistence identifier, not UI brand) as
     # named in the rotation handoff/migration docs.
