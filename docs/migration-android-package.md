@@ -15,6 +15,31 @@ paczki (usunięte uprawnienie `REQUEST_INSTALL_PACKAGES` i FileProvider).
 Aktualizator desktopowy (macOS DMG/Sparkle, Windows EXE, Linux DEB/RPM) działa
 bez zmian.
 
+## Jeśli widzisz „Nie udało się przygotować aktualizacji"
+
+To oczekiwany skutek zmiany pakietu, nie błąd zapisu notatek. Wbudowany
+auto-aktualizator w 0.2.68+77 (i starszych) wymaga APK o **tej samej nazwie
+pakietu** co zainstalowana aplikacja (`update.packageName == activity.packageName`
+w `SiliqueUpdates.kt`). Wersja 0.2.69 ma już `pl.silique.app`, a telefon ma
+`pl.novanotes.nova_notes`, więc instalacja jest odrzucana, a klient pokazuje
+ogólny komunikat o przygotowaniu aktualizacji. Ten sam błąd wystąpi przy każdej
+próbie „Zainstaluj aktualizację" ze starej wersji.
+
+Rozwiązanie: **ręczna migracja** (nowa aplikacja instaluje się obok starej):
+
+1. W starej wersji zabezpiecz dane: eksport vaulta (ZIP) i/lub upewnij się, że
+   wszystko jest zsynchronizowane z serwerem. Nie odinstalowuj starej aplikacji
+   przed tym krokiem.
+2. Pobierz `Silique-0.2.69.apk` z
+   <https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.69>
+   (SHA-256: `2e27cf79f6533229760c3e5c646ec9317f3af1160cd2e83f57bafcedfee06a91`)
+   i zainstaluj — powstanie osobna aplikacja `pl.silique.app`.
+3. Otwórz nową wersję: zaloguj się i pobierz vault z serwera albo zaimportuj
+   rozpakowany folder z eksportu (import przyjmuje folder, nie ZIP).
+4. Sprawdź notatki, dodaj widgety od nowa, dopiero potem odinstaluj starą wersję.
+5. Od 0.2.69 Android aktualizuje się **tylko przez Google Play** (auto-aktualizatora
+   już nie ma); do czasu publikacji w Play kolejne wersje instaluj ręcznie z APK.
+
 ## Co to znaczy dla instalacji na Androidzie
 
 To **nowa aplikacja** z punktu widzenia systemu:
