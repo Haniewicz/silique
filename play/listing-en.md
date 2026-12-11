@@ -47,15 +47,16 @@ Silique is built as a tool for private writing — no cloud, no profiling, no co
 
 ## Screenshots (1080×1920, ready)
 
-Files in `../play-assets/`:
+Files in `../play-assets/` — all on generic demo data, with no owner or project information:
 
 | File | Screen | Suggested caption |
 | --- | --- | --- |
 | `01-lista.png` | note list | "All your notes in one place" |
 | `02-edytor.png` | Markdown editor | "Markdown with preview and tags" |
-| `03-wyszukiwanie.png` | search results | "Fast full-text search" |
-| `04-foldery.png` | folders and vaults | "Folders, vaults and templates" |
-| `05-wyglad.png` | Settings → Appearance | "Note colours and compact mode" |
+| `03-menu.png` | note menu | "Templates, move, export, hide" |
+| `04-wyszukiwanie.png` | search results | "Fast full-text search" |
+| `05-foldery.png` | folders and vaults | "Folders, vaults and templates" |
+| `06-wyglad.png` | Settings → Appearance | "Note colours and compact mode" |
 
 Icon: `icon-512.png` (512×512). Feature graphic: `feature-graphic-1024x500.png`.
 

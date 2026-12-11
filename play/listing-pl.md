@@ -47,15 +47,17 @@ Silique powstał jako narzędzie do prywatnej pracy z tekstem — bez chmury, be
 
 ## Zrzuty ekranu (1080×1920, gotowe)
 
-Pliki w katalogu `../play-assets/`:
+Pliki w katalogu `../play-assets/` — wszystkie na generycznych danych demo, bez informacji
+o właścicielu ani jego projektach:
 
 | Plik | Ekran | Sugerowany podpis |
 | --- | --- | --- |
 | `01-lista.png` | lista notatek | „Wszystkie notatki w jednym miejscu" |
 | `02-edytor.png` | edytor Markdown | „Markdown z podglądem i tagami" |
-| `03-wyszukiwanie.png` | wyniki wyszukiwania | „Szybkie wyszukiwanie w treści" |
-| `04-foldery.png` | foldery i vaulty | „Foldery, vaulty i szablony" |
-| `05-wyglad.png` | Ustawienia → Wygląd | „Kolory notatek i tryb kompaktowy" |
+| `03-menu.png` | menu notatki | „Szablony, przenoszenie, eksport, ukrywanie" |
+| `04-wyszukiwanie.png` | wyniki wyszukiwania | „Szybkie wyszukiwanie w treści" |
+| `05-foldery.png` | foldery i vaulty | „Foldery, vaulty i szablony" |
+| `06-wyglad.png` | Ustawienia → Wygląd | „Kolory notatek i tryb kompaktowy" |
 
 Ikona: `icon-512.png` (512×512). Feature graphic: `feature-graphic-1024x500.png`.
 
