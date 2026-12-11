@@ -75,11 +75,14 @@ wykonaniem kroku 1 — po usunięciu nie ma drogi odzyskania kluczy.
 
 ## Podpis i kanały aktualizacji
 
-- Klucz podpisu się nie zmienia (certyfikat `2021902e…3467996e`, ten sam
-  keystore i alias). W Google Play App Signing, przy tworzeniu aplikacji,
-  wybierz użycie **istniejącego klucza** jako app signing key — wtedy podpisy
-  APK z GitHuba i buildów z Play są zgodne, a przejście między kanałami nie
-  wymaga odinstalowania.
+- **Podpis: rotacja 2026-12-11 (0.2.70).** Obowiązuje nowy klucz CN=Silique,
+  certyfikat `d6d285cb…18ea9b`, alias `silique`. Poprzedni klucz
+  (`2021902e…996e`, CN=Nova Notes) podpisywał wydania do 0.2.69; instalacje
+  z nim **nie zaktualizują się** nowym pakietem — trzeba eksportu/syncu i świeżej
+  instalacji. Szczegóły i kolejność: [signing-identity-rotation](signing-identity-rotation-2026-12-11.md).
+  W Play App Signing użyj nowego keystore jako app signing key (PEPK, alias
+  `silique`); jeśli aplikacja była już enrollmentowana starym kluczem, użyj
+  **key upgrade** (zachowuje aktualizacje istniejących instalacji).
 - Play przyjmuje nowe aplikacje tylko jako AAB. `versionCode` to dodatnia
   liczba całkowita ≤ 2 100 000 000, unikalna w obrębie aplikacji i rosnąca w
   kolejnych uploadach (obecnie build 77, więc następny musi być 78+).

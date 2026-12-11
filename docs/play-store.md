@@ -9,14 +9,14 @@ i usuniętym wewnętrznym auto-aktualizatorem (aktualizacje tylko z Play — pat
 - `applicationId = "pl.silique.app"` i `namespace` — **nazwa pakietu jest
   trwała** w Play, więc nie zmieniaj jej po pierwszym uploadzie.
 - Workflow **`android-play.yml`** w `Haniewicz/silique-releases`: buduje podpisany
-  AAB z podanego SHA, weryfikuje certyfikat (`2021902e…3467996e`), pakiet
+  AAB z podanego SHA, weryfikuje certyfikat (`d6d285cb…ea9b`), pakiet
   `pl.silique.app`, `versionCode` w zakresie 77…2 100 000 000 oraz `versionName`
   (pinned bundletool 1.18.1), publikuje artefakt `silique-play-aab`.
   Nie publikuje wydania i nie dotyka kanałów aktualizacji.
 - Polityka prywatności: <https://haniewicz.github.io/silique-privacy/>
   (źródło: `Haniewicz/silique-privacy`; **przed zgłoszeniem uzupełnić e-mail**).
 - Tożsamość podpisu: ten sam keystore co dla APK (`keyAlias=silique`,
-  certyfikat `2021902e8c43d5c10059c9f0458ed8c1ac94fce86a488f7b46d0b0eb3467996e`).
+  certyfikat `d6d285cbe51d9b9fe919e0b7f4e56113b4c74e9c23baf701f6b89de76d18ea9b`).
   Sekrety: `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`,
   `ANDROID_KEY_PASSWORD` w `silique-releases`.
 
@@ -43,9 +43,12 @@ i usuniętym wewnętrznym auto-aktualizatorem (aktualizacje tylko z Play — pat
 
 ## 3. Klucz podpisu (Play App Signing)
 
-W pierwszym release step jest sekcja **App signing**. Rekomendacja: **własny,
-istniejący klucz jako app signing key**, żeby certyfikat w Play był ten sam co
-w APK z GitHuba (aktualizacje między kanałami i zgodność podpisów).
+W pierwszym release step jest sekcja **App signing**. Rekomendacja: **własny
+klucz jako app signing key**, żeby certyfikat w Play był ten sam co w APK
+z GitHuba (zgodność podpisów i jednakowe aktualizacje). Od 0.2.70 obowiązuje
+**nowy klucz CN=Silique** (certyfikat `d6d285cb…ea9b`, wygenerowany 2026-12-11);
+stare instalacje podpisane poprzednim kluczem wymagają reinstalacji — patrz
+[signing-identity-rotation](signing-identity-rotation-2026-12-11.md).
 
 1. W konsoli: **Change app signing key → Export and upload** (opcja „Use an
    existing key from a Java keystore"). Konsola poda komendę `pepk.jar` z
@@ -54,14 +57,14 @@ w APK z GitHuba (aktualizacje między kanałami i zgodność podpisów).
    kopiowany z sekretów lub z `~/.local/share/silique-signing/`):
    ```sh
    java -jar pepk.jar --keystore=silique-release.jks --alias=silique \
-     --output=app-signing.zip --include-signing-cert \
-     --encryptionkey=<klucz z konsoli>
+     --output=app-signing.zip --include-cert --rsa-aes-encryption \
+     --encryption-key-path=encryption_public_key.pem
    ```
    Wgraj `app-signing.zip`. **Nie zgaduj aliasu** — potwierdź `keytool -list`.
 3. AAB podpisujesz tym samym keystore (Play pozwala użyć klucza app signing jako
    upload key; opcjonalnie wygeneruj później osobny upload key i dodaj go do
    sekretów CI — wtedy workflow musi podpisywać AAB nowym kluczem i **pin
-   certyfikatu `2021902e…` w `android-play.yml` trzeba zmienić** na certyfikat
+   certyfikatu `d6d285cb…` w `android-play.yml` trzeba zmienić** na certyfikat
    upload key, bo `keytool -printcert` na AAB pokaże już inny certyfikat).
 4. **Kopia klucza jest warunkiem życia aplikacji**: utrata własnego app signing
    key = brak możliwości aktualizacji. Alternatywa: pozwól Google wygenerować
@@ -202,11 +205,11 @@ synchronizacja). Nie dodawaj tekstu „wkrótce" ani fałszywych funkcji.
 - [ ] konto zweryfikowane, $25 opłacone
 - [ ] aplikacja utworzona z `pl.silique.app` (konsola przyjęła nazwę)
 - [ ] bump wersji + notatki + merge `dev`→`main` + **push** do `Haniewicz/silique`
-- [ ] odcisk app signing key w Play Console = `2021902e8c43…3467996e`
+- [ ] odcisk app signing key w Play Console = `d6d285cb…18ea9b` (CN=Silique)
 - [ ] deklaracja Foreground service (dataSync) w App content
 - [ ] polityka prywatności publiczna, z uzupełnionym e-mailem
 - [ ] app signing key = istniejący keystore (`keytool -list` potwierdza alias)
-- [ ] AAB z workflow, cert `2021902e…`, `versionCode` = 78 (0.2.69)
+- [ ] AAB z workflow, cert `d6d285cb…`, `versionCode` = 79 (0.2.70)
 - [ ] store listing PL+EN, ikona, feature graphic, zrzuty
 - [ ] Data safety / content rating / target audience wypełnione
 - [ ] internal testing: instalacja z Play na jednym urządzeniu

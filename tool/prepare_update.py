@@ -76,7 +76,7 @@ def main():
     if f"versionName='{args.version}'" not in metadata or f"versionCode='{args.build}'" not in metadata or "name='pl.silique.app'" not in metadata:
         raise ValueError('Android identity/version differs from release metadata.')
     signature_check = subprocess.run([str(build_tools / 'apksigner'), 'verify', '--print-certs', str(args.android)], env=env, check=True, capture_output=True, text=True)
-    if '2021902e8c43d5c10059c9f0458ed8c1ac94fce86a488f7b46d0b0eb3467996e' not in signature_check.stdout:
+    if 'd6d285cbe51d9b9fe919e0b7f4e56113b4c74e9c23baf701f6b89de76d18ea9b' not in signature_check.stdout:
         raise ValueError('APK does not use the Silique release certificate.')
     signer = tools / 'sparkle-2.10.0/bin/sign_update'
     key = Path.home() / '.local/share/silique-signing/updater-ed25519.key'

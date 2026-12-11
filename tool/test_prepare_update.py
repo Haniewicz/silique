@@ -40,7 +40,7 @@ class PreparedDmgTests(unittest.TestCase):
                 if 'badging' in command:
                     text = "package: name='pl.silique.app' versionCode='39' versionName='0.2.30'\n"
                 elif '--print-certs' in command:
-                    text = '2021902e8c43d5c10059c9f0458ed8c1ac94fce86a488f7b46d0b0eb3467996e'
+                    text = 'd6d285cbe51d9b9fe919e0b7f4e56113b4c74e9c23baf701f6b89de76d18ea9b'
                 else:
                     text = base64.b64encode(bytes(64)).decode()
                 return subprocess.CompletedProcess(command, 0, stdout=text)

@@ -38,6 +38,7 @@ COMPAT = {
     'nova-notes': (
         'docs/migration-signing-identity.md', 'docs/HANDOFF.md',
         'tool/make_signing_identity.sh',
+        'docs/signing-identity-rotation-2026-12-11.md',
     ),
     # Legacy data-directory name (persistence identifier, not UI brand) as
     # named in the rotation handoff/migration docs.
@@ -57,6 +58,9 @@ COMPAT = {
         'docs/HANDOFF.md',
         'docs/migration-signing-identity.md',
         'tool/make_signing_identity.sh',
+        'docs/0.2.70.md',
+        'docs/migration-android-package.md',
+        'docs/signing-identity-rotation-2026-12-11.md',
     ),
 }
 LEGACY_PATH_LINES = {
