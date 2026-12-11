@@ -10,7 +10,7 @@ Android `Nova Notes` — świadoma decyzja, nie przeoczenie.
 
 | Identyfikator | Stan |
 | --- | --- |
-| Keystore i pin Androida (`CN=Nova Notes`, alias `nova-notes`) | bez zmian |
+| Keystore i pin Androida (`CN=Nova Notes`, alias `nova-notes`) | certyfikat i klucz bez zmian; alias zmieniony 2026-12-11 na `silique` (tożsamość podpisu się nie zmienia) |
 | SHA-256 certyfikatu Androida `2021902e…996e` | bez zmian |
 | `SUPublicEDKey` (Ed25519 aktualizatora Sparkle) | bez zmian |
 | Bundle id macOS `pl.novanotes.novaNotes` | bez zmian |

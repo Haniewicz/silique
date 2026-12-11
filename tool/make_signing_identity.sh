@@ -2,7 +2,7 @@
 # Generuje WYŁĄCZNIE parę podpisu macOS: RSA 2048, certyfikat self-signed
 # CN=Silique (3650 dni), eksport silique-publisher.p12 + silique-publisher.crt
 # i wypisuje SHA-256 liścia certyfikatu. To jest nowa tożsamość podpisu macOS;
-# Android pozostaje bez zmian (ten sam keystore, CN=Nova Notes, alias nova-notes)
+# Android pozostaje bez zmian (ten sam keystore, CN=Nova Notes; alias silique od 2026-12-11)
 # i ten skrypt w ogóle go nie dotyka.
 #
 # SEKRETY: klucz prywatny i hasło NIE mogą trafić do repo. Hasło pochodzi

@@ -15,7 +15,7 @@ i usuniętym wewnętrznym auto-aktualizatorem (aktualizacje tylko z Play — pat
   Nie publikuje wydania i nie dotyka kanałów aktualizacji.
 - Polityka prywatności: <https://haniewicz.github.io/silique-privacy/>
   (źródło: `Haniewicz/silique-privacy`; **przed zgłoszeniem uzupełnić e-mail**).
-- Tożsamość podpisu: ten sam keystore co dla APK (`keyAlias=nova-notes`,
+- Tożsamość podpisu: ten sam keystore co dla APK (`keyAlias=silique`,
   certyfikat `2021902e8c43d5c10059c9f0458ed8c1ac94fce86a488f7b46d0b0eb3467996e`).
   Sekrety: `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`,
   `ANDROID_KEY_PASSWORD` w `silique-releases`.
@@ -53,7 +53,7 @@ w APK z GitHuba (aktualizacje między kanałami i zgodność podpisów).
 2. Wykonaj na maszynie z keystore (Mac właściciela, plik `silique-release.jks`
    kopiowany z sekretów lub z `~/.local/share/silique-signing/`):
    ```sh
-   java -jar pepk.jar --keystore=silique-release.jks --alias=nova-notes \
+   java -jar pepk.jar --keystore=silique-release.jks --alias=silique \
      --output=app-signing.zip --include-signing-cert \
      --encryptionkey=<klucz z konsoli>
    ```

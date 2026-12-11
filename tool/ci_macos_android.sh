@@ -20,7 +20,7 @@ for name, variable in [('publisher.p12', 'SILIQUE_MACOS_P12'),
     (root / name).write_bytes(base64.b64decode(os.environ[variable], validate=True))
 (root / 'macos-preview.password').write_text(os.environ['SILIQUE_MACOS_PASSWORD'])
 Path('android/app/silique-release.jks').write_bytes(base64.b64decode(os.environ['ANDROID_KEYSTORE_BASE64'], validate=True))
-Path('android/key.properties').write_text('storeFile=silique-release.jks\nkeyAlias=nova-notes\n'
+Path('android/key.properties').write_text('storeFile=silique-release.jks\nkeyAlias=silique\n'
     + 'storePassword=' + os.environ['ANDROID_STORE_PASSWORD'].strip() + '\n'
     + 'keyPassword=' + os.environ['ANDROID_KEY_PASSWORD'].strip() + '\n')
 PY

@@ -16,12 +16,12 @@ Windows korzysta z ręcznego workflow w publicznym repozytorium instalatorów na
 
 Android: w GitHub Secrets ustawiono ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD i ANDROID_KEY_PASSWORD. Klucz i hasło kopii właściciela znajdują się poza repozytorium w `/Users/kamil/.local/share/silique-signing/`, z uprawnieniami 0600. Należy je zachować w niezależnej bezpiecznej kopii. Utrata klucza uniemożliwi aktualizację tej samej instalacji APK, a po włączeniu Play App Signing także aktualizacje w Google Play (patrz [play-store.md](play-store.md)). W CI keystore jest odtwarzany z sekretów do `android/app/silique-release.jks` i usuwany po buildzie.
 
-Alias w CI (`tool/ci_macos_android.sh`, `.github/workflows/build.yml`) to `nova-notes`; ten sam keystore i alias są wymagane przy Play App Signing (patrz [play-store.md](play-store.md)). Lokalne `android/key.properties` jest ignorowane przez Git:
+Alias w CI (`tool/ci_macos_android.sh`, `.github/workflows/build.yml`, `android-play.yml`) to `silique` (zmieniony z poprzedniego aliasu 2026-12-11; certyfikat bez zmian). Ten sam keystore i alias są wymagane przy Play App Signing (patrz [play-store.md](play-store.md)). Lokalne `android/key.properties` jest ignorowane przez Git:
 
 ```properties
 storeFile=silique-release.jks
 storePassword=...
-keyAlias=nova-notes
+keyAlias=silique
 keyPassword=...
 ```
 

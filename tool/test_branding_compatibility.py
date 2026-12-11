@@ -37,13 +37,11 @@ COMPAT = {
     # macOS signing identity rotation. Narrow literal, sign/scoping only.
     'nova-notes': (
         'docs/migration-signing-identity.md', 'docs/HANDOFF.md',
-        'tool/make_signing_identity.sh', 'docs/releases.md',
-        'docs/play-store.md',
+        'tool/make_signing_identity.sh',
     ),
     # Legacy data-directory name (persistence identifier, not UI brand) as
     # named in the rotation handoff/migration docs.
     'Nova Notes': ('docs/migration-signing-identity.md', 'docs/HANDOFF.md'),
-    r'\nkeyAlias=nova-notes\n': ('tool/ci_macos_android.sh', '.github/workflows/build.yml'),
     # Historyczny CN podpisu macOS, zrotowany na "Silique" 2026-11-10. Żywą
     # tożsamością jest CN=Silique; ten literal wolno utrzymywać wyłącznie jako
     # fakt proweniencji w starych dokumentach, nie w kodzie ani nowych pinach.
