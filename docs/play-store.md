@@ -9,16 +9,28 @@ i usuniętym wewnętrznym auto-aktualizatorem (aktualizacje tylko z Play — pat
 - `applicationId = "pl.silique.app"` i `namespace` — **nazwa pakietu jest
   trwała** w Play, więc nie zmieniaj jej po pierwszym uploadzie.
 - Workflow **`android-play.yml`** w `Haniewicz/silique-releases`: buduje podpisany
-  AAB z podanego SHA, weryfikuje certyfikat (`d6d285cb…ea9b`), pakiet
-  `pl.silique.app`, `versionCode` w zakresie 77…2 100 000 000 oraz `versionName`
-  (pinned bundletool 1.18.1), publikuje artefakt `silique-play-aab`.
+  AAB z podanego SHA, weryfikuje **certyfikat klucza przesyłania**
+  (`fa1b2470…505e`), pakiet `pl.silique.app`, `versionCode` w zakresie
+  77…2 100 000 000 oraz `versionName` (pinned bundletool 1.18.1), publikuje
+  artefakt `silique-play-aab`.
   Nie publikuje wydania i nie dotyka kanałów aktualizacji.
 - Polityka prywatności: <https://haniewicz.github.io/silique-privacy/>
   (źródło: `Haniewicz/silique-privacy`; **przed zgłoszeniem uzupełnić e-mail**).
-- Tożsamość podpisu: ten sam keystore co dla APK (`keyAlias=silique`,
-  certyfikat `d6d285cbe51d9b9fe919e0b7f4e56113b4c74e9c23baf701f6b89de76d18ea9b`).
-  Sekrety: `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`,
-  `ANDROID_KEY_PASSWORD` w `silique-releases`.
+- Tożsamość podpisu — **dwa klucze** (Play wymaga, by klucz przesyłania różnił
+  się od klucza podpisywania aplikacji):
+  - **app signing key** (podpisuje instalacje z Play, ten sam co APK z GitHuba):
+    `silique-release.jks`, `keyAlias=silique`, cert
+    `d6d285cbe51d9b9fe919e0b7f4e56113b4c74e9c23baf701f6b89de76d18ea9b`
+    (`CN=Silique`); sekrety `ANDROID_KEYSTORE_BASE64`,
+    `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`.
+  - **upload key** (podpisuje AAB wysyłany do Play; Play przepisuje go na app
+    signing key): `silique-play-upload.jks`, `keyAlias=upload`, cert
+    `fa1b2470469044607002d49f4ac0fcdfcbbb09d982ae4b732cb3964c7d85505e`
+    (`CN=Silique Upload`); sekrety `ANDROID_PLAY_UPLOAD_KEYSTORE_BASE64`,
+    `ANDROID_PLAY_UPLOAD_STORE_PASSWORD`, `ANDROID_PLAY_UPLOAD_KEY_PASSWORD`.
+  - Lokalne i GitHub APK buduje się **app signing key**, AAB wyłącznie
+    **upload key** — dzięki temu certyfikat instalacji z Play = certyfikat APK
+    z GitHuba i kanały się nie rozjeżdżają.
 
 ## 1. Konto deweloperskie (właściciel)
 
@@ -206,10 +218,11 @@ synchronizacja). Nie dodawaj tekstu „wkrótce" ani fałszywych funkcji.
 - [ ] aplikacja utworzona z `pl.silique.app` (konsola przyjęła nazwę)
 - [ ] bump wersji + notatki + merge `dev`→`main` + **push** do `Haniewicz/silique`
 - [ ] odcisk app signing key w Play Console = `d6d285cb…18ea9b` (CN=Silique)
+- [ ] odcisk upload key = `fa1b2470…8505e` (CN=Silique Upload; Play nie pozwala użyć tego samego certyfikatu co app signing)
 - [ ] deklaracja Foreground service (dataSync) w App content
 - [ ] polityka prywatności publiczna, z uzupełnionym e-mailem
 - [ ] app signing key = istniejący keystore (`keytool -list` potwierdza alias)
-- [ ] AAB z workflow, cert `d6d285cb…`, `versionCode` = 79 (0.2.70)
+- [ ] AAB z workflow, cert upload key `fa1b2470…`, `versionCode` = 79 (0.2.70)
 - [ ] store listing PL+EN, ikona, feature graphic, zrzuty
 - [ ] Data safety / content rating / target audience wypełnione
 - [ ] internal testing: instalacja z Play na jednym urządzeniu

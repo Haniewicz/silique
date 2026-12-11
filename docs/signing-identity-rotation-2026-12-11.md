@@ -54,3 +54,20 @@ Rotacja tożsamości podpisu jest **nieodwracalna dla nowej linii wydań**: nie
 wolno wracać do starego klucza (użytkownicy, którzy przeszli na 0.2.70, nie
 dostaną aktualizacji podpisanej starym kluczem). Stary klucz trzymamy tylko do
 weryfikacji archiwalnych paczek.
+
+## Rozdzielenie kluczy pod Play (2026-12-11, po pierwszej próbie uploadu)
+
+Play odrzucił rejestrację klucza przesyłania, bo był tym samym certyfikatem co
+klucz podpisywania aplikacji („Ze względów bezpieczeństwa klucz przesyłania musi
+być inny niż klucz wdrażania"). Model docelowy:
+
+| Rola | Plik | Alias | CN | SHA-256 | Użycie |
+| --- | --- | --- | --- | --- | --- |
+| app signing key | `silique-release.jks` | `silique` | `CN=Silique` | `d6d285cb…18ea9b` | instalacje z Play, APK z GitHuba, PEPK |
+| upload key | `silique-play-upload.jks` | `upload` | `CN=Silique Upload` | `fa1b2470…8505e` | AAB wysyłany do Play (workflow `android-play.yml`) |
+
+Play re-signuje dostarczone APK app signing keyem, więc użytkownik Play i użytkownik
+APK z GitHuba mają ten sam certyfikat instalacji. Upload key resetuje się w Play
+przez **Poproś o zresetowanie** → przesłanie certyfikatu publicznego
+(`silique-play-upload-cert.der`/`.pem`). AAB musi być podpisany upload keyem;
+APK buduje się app signing keyem.
