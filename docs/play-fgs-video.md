@@ -1,72 +1,67 @@
 # Nagranie dla deklaracji usługi pierwszoplanowej `dataSync` (Play Console)
 
-Play wymaga w **App content → Usługi działające na pierwszym planie** opisu
-i **linku do wideo** demonstrującego użycie każdego zadeklarowanego typu.
-Silique deklaruje `dataSync` (sync z serwerem użytkownika). Wideo ma być
-krótkie (30–45 s), pokazywać **realną aplikację** i **realną usługę**:
-uruchomienie synchronizacji przez użytkownika → stałe powiadomienie → przejście
-aplikacji w tło → zakończenie synchronizacji i zniknięcie powiadomienia.
+Materiał gotowy: `deliverables/Silique-FGS-demo.mp4` (60 s, 720×1600, H.264,
+napisy EN wtopione; `deliverables/silique-fgs-demo.srt` do YouTube).
 
-## Przygotowanie (przed nagraniem)
+## Co REALNIE pokazuje nagranie (0.2.70, sprawdzone w emulatorze)
 
-1. Telefon z Silique 0.2.70 (np. z Play → Testowanie wewnętrzne) i włączonymi
-   powiadomieniami dla aplikacji; sync skonfigurowany (Konto i synchronizacja,
-   serwer właściciela, konto zalogowane).
-2. Utwórz **nowy vault `Demo Play`** i **wyłącz mu synchronizację** (przełącznik
-   w Ustawienia → Konto i synchronizacja).
-3. Przenieś `play-demo-vault.zip` na telefon, rozpakuj (np. do
-   `Download/play-demo-vault`) i w aplikacji, w vaultcie `Demo Play`, wybierz
-   **Import** wskaż folder `play-demo-vault` — zaimportują się 4 notatki i 6
-   obrazów (~9 MB). Sprawdź, że obrazy się wyświetlają i że vault ma sync OFF.
-4. Wyłącz DND, sprawdź, że masz sieć. Włącz nagrywanie ekranu (Quick Settings →
-   Nagrywanie ekranu, 1080p, z mikrofonem).
+W kodzie 0.2.70 usługa `SiliqueSyncService` (`dataSync`) startuje **tylko dla
+operacji z dziennika** (`_journaled` w `lib/services/notebook.dart`):
 
-Dlaczego vault z obrazami: pierwsza synchronizacja ~9 MB trwa na tyle długo,
-że powiadomienie zdąży być widoczne po przejściu w tło. To dane generyczne —
-nie pokazuj prywatnych notatek.
+- **Wyślij oczekujące zmiany** (`forceFlushPending`),
+- **Wymuś pełne ściągnięcie** (`forceFullPull`),
+- **Ustaw to urządzenie jako źródło prawdy** (`resetToLocalSourceOfTruth`),
+- **Dokończ operację** (wznowienie przerwanej operacji z dziennika).
 
-## Scenariusz (30–45 s)
+**Zwykła synchronizacja (`sync()` → `_operation(_sync)`) NIE startuje usługi
+pierwszoplanowej.** Wcześniejszy opis („FGS podczas każdej synchronizacji”) był
+nieaktualny — deklaracja Play musi opisywać faktyczne użycie: długie,
+uruchamiane przez użytkownika operacje synchronizacji/naprawy.
 
-| Czas | Co widać | Narracja (PL) / napisy (EN) |
-| --- | --- | --- |
-| 0:00–0:04 | Lista notatek `Demo Play` (4 notatki, w tym `Album — lato` z obrazami) | „To Silique — prywatne notatki. Dane zostają na telefonie." / "This is Silique, a private notes app." |
-| 0:04–0:07 | Ustawienia → Konto i synchronizacja → wiersz `Demo Play`, przełącznik sync OFF | „Synchronizacja jest opcjonalna i wyłączona dla tego notatnika." / "Sync is optional and currently off for this notebook." |
-| 0:07–0:11 | Włączasz synchronizację. Pojawia się powiadomienie „Synchronizacja Silique / Synchronizowanie…" | „Włączam synchronizację — startuje usługa pierwszoplanowa typu dataSync." / "I turn sync on; the dataSync foreground service starts." |
-| 0:11–0:18 | Home (aplikacja w tle). Otwierasz panel powiadomień — widoczne stałe powiadomienie synchronizacji | „Aplikacja jest w tle, a synchronizacja trwa dalej — widać stałe powiadomienie." / "The app is in the background, sync continues, and the ongoing notification stays visible." |
-| 0:18–0:30 | Czekasz na zakończenie; powiadomienie znika. Wracasz do aplikacji: status „Zsynchronizowano • E2EE" | „Po zakończeniu synchronizacji usługa się zatrzymuje i powiadomienie znika. Usługa działa tylko podczas synchronizacji uruchomionej przez użytkownika." / "When sync finishes the service stops and the notification disappears. The service only runs during a user-initiated sync." |
-| 0:30–0:38 | (opcjonalnie) notatka z obrazem po sync; brak powiadomienia w spoczynku | „Bez aktywnej synchronizacji usługa nie działa i nie ma powiadomienia." / "No active sync, no service, no notification." |
+Nagranie pokazuje:
 
-Jeśli sync kończy się zbyt szybko, aby zobaczyć powiadomienie w tle: dodaj do
-vaulta jeszcze kilka dużych, generycznych zdjęć (import ponownie), albo
-nagrywaj w słabszym zasięgu sieci (nie ustawiaj trybu samolotowego).
+| Czas | Co widać |
+| --- | --- |
+| 0:00–0:03 | `Status synchronizacji` notatnika Demo Play: „Oczekujące zmiany: 2" |
+| 0:03–0:09 | tap „Wyślij oczekujące zmiany" → spinner operacji, ikona synchronizacji w pasku stanu |
+| 0:09–0:13 | Home — aplikacja w tle |
+| 0:13–0:57 | panel powiadomień: stałe „Synchronizacja Silique / Synchronizowanie…" (sekcja Silent) |
+| 0:57–1:00 | po zakończeniu: „No notifications" (usługa i powiadomienie zniknęły) |
 
-## Po nagraniu
+Ostatnie 3 s to prawdziwy zrzut panelu powiadomień z tej samej sesji, zrobiony
+po zakończeniu synchronizacji (screenrecord pod emulatorem bez KVM gubił klatki
+po ~57 s).
 
-1. Przytnij do 30–45 s, dodaj napisy EN (i PL), bez danych osobowych.
-2. Wgraj jako **YouTube unlisted** (albo Google Drive „każdy z linkiem") i
-   skopiuj link — wideo musi być dostępne dla recenzentów bez logowania.
-3. Play Console → **Monitoruj i ulepszaj → App content → Usługi działające na
-   pierwszym planie** → typ `dataSync` → opis + link do wideo + odpowiedzi
-   o opóźnieniu/przerwaniu (treść w `deliverables/play-fgs-declaration.txt`).
+## Jak materiał powstał (powtórzenie)
 
-## Co widać w kodzie (do obrony deklaracji)
+1. Emulator Android 14 (x86_64) w workspace, TCG (`ANDROID_I_WANT_MY_TCG=yes`),
+   `-no-window -gpu swiftshader_indirect -accel off`; AVD 720×1600.
+2. Lokalny `silique-server-public` na `127.0.0.1:8791` + wolny proxy TCP
+   `127.0.0.1:8792` (limit pasma/delay) — aplikacja łączy się z
+   `http://localhost:8792` przez `adb reverse` (dozwolone jako localhost;
+   `10.0.2.2` odrzuca walidacja HTTPS).
+3. Konto demo, vault `Demo Play`, import 4 notatek + 6 obrazów (~9 MB) i drugi
+   zestaw 2 notatek + 6 obrazów; po odcięciu `adb reverse` import tworzy
+   oczekujące zmiany (auto-sync nie może ich wysłać).
+4. Nagranie: `adb shell screenrecord --size 720x1600 --bit-rate 4M`, w trakcie
+   przywrócony `adb reverse`, tap „Wyślij oczekujące zmiany", Home, panel
+   powiadomień; po zakończeniu zrzut „No notifications".
+5. Montaż: przycięcie do 57 s, CFR 30 fps, napisy ASS (DejaVu Sans), 3-sekundowa
+   końcówka ze zrzutu; `ffmpeg` statyczny w `.tools/ffmpeg-static`.
 
-- `AndroidManifest.xml`: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`,
-  `<service android:name="pl.silique.app.SiliqueSyncService"
-  android:foregroundServiceType="dataSync" />`.
-- `lib/services/notebook.dart`: `withBackgroundTask(...)` owija wyłącznie
-  operację `sync` (start przed krokiem, stop w `finally`).
-- `SiliqueSyncService.kt`: `startForeground(...)` z typem `dataSync` i stałym
-  powiadomieniem; usługa nie wykonuje pracy sieciowej ani nie działa okresowo.
-- Po zakończeniu/błędzie/anulowaniu sync `finally` woła `stop()` — usługa i
-  powiadomienie znikają.
+## Do Play Console
 
-## Ograniczenie środowiska AiBrain
+Play Console → Monitoruj i ulepszaj → App content → **Usługi działające na
+pierwszym planie** → typ `dataSync`:
+- opis: zob. `deliverables/play-fgs-declaration.txt` (zaktualizowany),
+- link do wideo: wgraj mp4 jako **YouTube unlisted** (albo Drive „każdy z
+  linkiem") i wklej link; napisy EN można dodać z pliku SRT.
 
-Na AiBrain nie ma podłączonego telefonu (`adb devices` puste), `/dev/kvm` ani
-emulatora, więc nagrania nie da się tu zarejestrować uczciwie. Opcje:
-- nagrywasz na telefonie wg powyższego scenariusza (najprościej), albo
-- włączasz **bezprzewodowe debugowanie** na telefonie (Ustawienia dewelopera →
-  Debugowanie bezprzewodowe; podaj mi IP:port i kod parowania) — wtedy mogę
-  uruchomić/zatrzymać `adb shell screenrecord` z AiBrain i ściągnąć MP4; Ty
-  wykonujesz gesty na telefonie.
+## Uwagi
+
+- Emulator = prawdziwe działanie aplikacji i usługi Androida, ale nagranie nie
+  ma dźwięku i ma niską płynność (brak KVM).
+- Status bar pokazuje ikonę samolotu, bo transport do serwera szedł przez
+  `adb reverse` (localhost), a nie przez sieć komórkową.
+- Jeśli wolisz nagranie z prawdziwego telefonu — scenariusz można odtworzyć
+  analogicznie (import demo, wyłącz transport, „Wyślij oczekujące zmiany").
