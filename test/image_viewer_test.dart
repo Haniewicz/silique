@@ -560,4 +560,63 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
+
+  testWidgets(
+    'right click on an inline image offers Copy, writes PNG and keeps the selection',
+    (tester) async {
+      final repo = await fixture(tester);
+      final calls = _mockClipboard(tester);
+      await _useLanguage(tester, 'en');
+      final bmp = sampleBmp(width: 4, height: 4);
+      await _setBody(
+        tester,
+        repo,
+        '![bitmap](data:image/bmp;base64,${base64Encode(bmp)})\n\nParagraph',
+      );
+      await mount(tester, repo, desktop: true);
+      await openNote(tester, repo.notes[repo.vaults.single.id]!.values.single.id);
+      await _waitForInlineImage(tester);
+      final inline = _inlineImage<MemoryImage>();
+      await tester.ensureVisible(inline);
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey('livemd-document-field')),
+      );
+      final selectionBefore = field.controller!.selection;
+      final textBefore = field.controller!.text;
+
+      await tester.tapAt(
+        tester.getCenter(inline),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      // Only the image menu opens; a native TextField context menu must not
+      // appear alongside it.
+      expect(find.text('Copy'), findsOneWidget);
+      expect(field.controller!.selection, selectionBefore);
+
+      await tester.tap(find.text('Copy'));
+      await tester.pump();
+      await drainUntil(
+        tester,
+        () => calls.any((call) => call.method == 'writeImage'),
+      );
+      await tester.pumpAndSettle();
+
+      final call = calls.singleWhere((call) => call.method == 'writeImage');
+      final arguments = call.arguments as Map;
+      expect(arguments['mimeType'], 'image/png');
+      final png = arguments['bytes'] as Uint8List;
+      expect(png.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      expect(await _pngDimensions(tester, png), (4, 4));
+      expect(field.controller!.text, textBefore);
+      expect(field.controller!.selection, selectionBefore);
+      expect(find.text('Image copied to the clipboard.'), findsOneWidget);
+      expect(find.byType(SiliqueImageViewer), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 }

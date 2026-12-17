@@ -6445,6 +6445,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             onLinkTap: (url, _) => _openLink(url),
             onWikiLinkTap: (target, _) => _wiki(target),
             onImageTap: _openImage,
+            onImageContextMenu: (destination, alt, globalPosition) {
+              final vaultId = _vaultId;
+              if (vaultId == null) return;
+              final hidden = _inHidden;
+              final epoch = _hiddenEpoch;
+              unawaited(
+                showSiliqueImageMenuForDestination(
+                  context: context,
+                  notebook: repo,
+                  vaultId: vaultId,
+                  destination: destination,
+                  alt: alt,
+                  globalPosition: globalPosition,
+                  // Revoke a copy if the note becomes private (or the hidden
+                  // session locks) while the menu is open.
+                  canCopy: () =>
+                      mounted &&
+                      _vaultId == vaultId &&
+                      _inHidden == hidden &&
+                      (!hidden ||
+                          (_hiddenAvailable && _hiddenEpoch == epoch)),
+                ),
+              );
+            },
             imageResolver: (destination) {
               final source = resolveSiliqueImageSource(
                 destination: destination,
