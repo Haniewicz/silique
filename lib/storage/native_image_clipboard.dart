@@ -42,6 +42,10 @@ class NativeImageClipboard
       value = await channel.invokeMapMethod<String, dynamic>('read');
     } on MissingPluginException {
       value = null;
+    } on PlatformException {
+      // A busy system clipboard (Windows clipboard_unavailable) or another
+      // native read failure must still let an ordinary text paste work.
+      value = null;
     }
     // Text-only clipboards keep the SDK fallback path, so a desktop build
     // without a native image reader behaves exactly like before.

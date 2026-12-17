@@ -129,6 +129,28 @@ void main() {
   );
 
   test(
+    'desktop read falls back to text when the native clipboard is busy',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      mockChannel((call) async {
+        throw PlatformException(
+          code: 'clipboard_unavailable',
+          message: 'The system clipboard is busy or unavailable.',
+        );
+      });
+
+      final snapshot = await const NativeImageClipboard().read();
+
+      expect(snapshot.media, isEmpty);
+      expect(snapshot.text, 'system text');
+      expect(
+        platformCalls.where((call) => call.method == 'Clipboard.getData'),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
     'desktop read preserves an unsupported-media marker over text',
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
