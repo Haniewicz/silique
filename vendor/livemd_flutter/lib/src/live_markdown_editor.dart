@@ -215,6 +215,53 @@ class LiveMarkdownEditor extends StatefulWidget {
   State<LiveMarkdownEditor> createState() => _LiveMarkdownEditorState();
 }
 
+// Flutter centers a custom-height caret in the whole projected row. Mixed
+// heading/body metrics and inline widgets can move that center away from the
+// actual character. Align against the rendered glyph by setting the caret
+// paint offset; the same calculation runs in the layout phase (before paint)
+// and as a post-frame safety net.
+void _applyCaretAlignment(RenderEditable editable, TextEditingValue value) {
+  if (!editable.hasSize) return;
+  final selection = value.selection;
+  final text = value.text;
+  final caretOffset = selection.extentOffset;
+  if (!selection.isValid ||
+      text.isEmpty ||
+      (caretOffset > 0 &&
+          text[caretOffset - 1] == '\n' &&
+          (caretOffset == text.length || text[caretOffset] == '\n'))) {
+    editable.cursorOffset = Offset(editable.cursorOffset.dx, 0);
+    return;
+  }
+  var offset = caretOffset.clamp(0, text.length - 1);
+  if (text[offset] == '\n' && offset > 0) offset--;
+  final boxes = editable.getBoxesForSelection(
+    TextSelection(baseOffset: offset, extentOffset: offset + 1),
+  );
+  if (boxes.isEmpty || boxes.first.toRect().height < 2) return;
+  final current = editable.cursorOffset;
+  final caret = editable.getLocalRectForCaret(
+    TextPosition(offset: selection.extentOffset),
+  );
+  // The caret rect already includes the current offset. Measure from the
+  // natural (unshifted) caret so a stale offset from a previous row cannot
+  // change the soft-wrap guard's decision.
+  final naturalCenter = caret.center.dy - current.dy;
+  final shift = boxes.first.toRect().center.dy - naturalCenter;
+  if (shift.abs() > caret.height * 0.75) {
+    // A soft wrap can place the caret on the next row while the previous
+    // source character still belongs to the preceding row.
+    if (current.dy != 0) editable.cursorOffset = Offset(current.dx, 0);
+    return;
+  }
+  final target = shift.abs() > 0.25 ? shift : 0.0;
+  // Only paint-dirty when the target actually changes: this keeps a stable
+  // frame from scheduling another repaint forever.
+  if ((current.dy - target).abs() > 0.001) {
+    editable.cursorOffset = Offset(current.dx, target);
+  }
+}
+
 class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
     with WidgetsBindingObserver {
   static const double _mouseSelectionSlop = kPrecisePointerPanSlop * 4;
@@ -321,42 +368,13 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
     return editable;
   }
 
-  // Flutter centers a custom-height caret in the whole projected row. Mixed
-  // heading/body metrics and inline widgets can move that center away from
-  // the actual character. Align against the rendered glyph after layout.
+  // Post-frame safety net for platforms or paths that paint before the
+  // layout-phase alignment runs. The primary correction happens in
+  // `_CaretAligningBox.performLayout`, in the same frame as the paint.
   void _alignCaretToGlyph() {
     final editable = _documentRenderEditable();
-    if (editable == null || !editable.hasSize) return;
-    final selection = _textController.selection;
-    final text = _textController.text;
-    final caretOffset = selection.extentOffset;
-    if (!selection.isValid ||
-        text.isEmpty ||
-        (caretOffset > 0 &&
-            text[caretOffset - 1] == '\n' &&
-            (caretOffset == text.length || text[caretOffset] == '\n'))) {
-      editable.cursorOffset = Offset(editable.cursorOffset.dx, 0);
-      return;
-    }
-    var offset = caretOffset.clamp(0, text.length - 1);
-    if (text[offset] == '\n' && offset > 0) offset--;
-    final boxes = editable.getBoxesForSelection(
-      TextSelection(baseOffset: offset, extentOffset: offset + 1),
-    );
-    if (boxes.isEmpty || boxes.first.toRect().height < 2) return;
-    final caret = editable.getLocalRectForCaret(
-      TextPosition(offset: selection.extentOffset),
-    );
-    final shift = boxes.first.toRect().center.dy - caret.center.dy;
-    if (shift.abs() > caret.height * 0.75) {
-      // A soft wrap can place the caret on the next row while the previous
-      // source character still belongs to the preceding row.
-      editable.cursorOffset = Offset(editable.cursorOffset.dx, 0);
-      return;
-    }
-    if (shift.abs() > 0.25) {
-      editable.cursorOffset += Offset(0, shift);
-    }
+    if (editable == null) return;
+    _applyCaretAlignment(editable, _textController.value);
   }
 
   void _measureCodeBackgrounds() {
@@ -1775,65 +1793,68 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
                     cursorColor:
                         Theme.of(context).textSelectionTheme.cursorColor ??
                         theme.colorScheme.primary,
-                    child: MarkdownPasteRegion(
-                      toDocumentOffset: (offset) => offset,
-                      field: TextField(
-                        readOnly: widget.readOnly,
-                        key: const ValueKey('livemd-document-field'),
-                        selectionControls:
-                            TextSelectionEdgeAutoScroll.controlsOf(context),
-                        contextMenuBuilder: markdownPasteContextMenu,
-                        controller: _textController,
-                        contentInsertionConfiguration:
-                            markdownContentInsertionConfiguration(
-                              context,
-                              _textController,
-                            ),
-                        focusNode: _focusNode,
-                        autofocus: widget.autofocus,
-                        expands: !widget.contentSizedField,
-                        minLines: widget.contentSizedField ? 1 : null,
-                        maxLines: null,
-                        scrollController: widget.contentSizedField
-                            ? null
-                            : _effectiveScrollController,
-                        // A content-sized field must hand vertical drags to the
-                        // document scroll view that owns it.
-                        scrollPhysics: widget.contentSizedField
-                            ? const NeverScrollableScrollPhysics()
-                            : null,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        scrollPadding: const EdgeInsets.all(40),
-                        textAlignVertical: TextAlignVertical.top,
-                        style: baseStyle,
-                        cursorColor:
-                            _renderedTableStart == null &&
-                                _renderedCalloutStart == null
-                            ? null
-                            : Colors.transparent,
-                        // The caret height follows the rendered row (body, heading,
-                        // or image row) instead of a fixed preferred line height.
-                        cursorHeight: _caretHeight,
-                        cursorOpacityAnimates: true,
-                        selectionHeightStyle: BoxHeightStyle.tight,
-                        // The projection carries its own per-line metrics, so the
-                        // editable's forced body-style strut must stay disabled.
-                        strutStyle: StrutStyle.disabled,
-                        smartDashesType: SmartDashesType.disabled,
-                        smartQuotesType: SmartQuotesType.disabled,
-                        autocorrect: widget.autocorrect,
-                        enableSuggestions: widget.enableSuggestions,
-                        enableIMEPersonalizedLearning:
-                            widget.enableIMEPersonalizedLearning,
-                        decoration:
-                            widget.editorDecoration ??
-                            const InputDecoration(
-                              isCollapsed: true,
-                              border: InputBorder.none,
-                              filled: false,
-                              contentPadding: EdgeInsets.zero,
-                            ),
+                    child: _CaretAligningBox(
+                      controller: _textController,
+                      child: MarkdownPasteRegion(
+                        toDocumentOffset: (offset) => offset,
+                        field: TextField(
+                          readOnly: widget.readOnly,
+                          key: const ValueKey('livemd-document-field'),
+                          selectionControls:
+                              TextSelectionEdgeAutoScroll.controlsOf(context),
+                          contextMenuBuilder: markdownPasteContextMenu,
+                          controller: _textController,
+                          contentInsertionConfiguration:
+                              markdownContentInsertionConfiguration(
+                                context,
+                                _textController,
+                              ),
+                          focusNode: _focusNode,
+                          autofocus: widget.autofocus,
+                          expands: !widget.contentSizedField,
+                          minLines: widget.contentSizedField ? 1 : null,
+                          maxLines: null,
+                          scrollController: widget.contentSizedField
+                              ? null
+                              : _effectiveScrollController,
+                          // A content-sized field must hand vertical drags to the
+                          // document scroll view that owns it.
+                          scrollPhysics: widget.contentSizedField
+                              ? const NeverScrollableScrollPhysics()
+                              : null,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.newline,
+                          scrollPadding: const EdgeInsets.all(40),
+                          textAlignVertical: TextAlignVertical.top,
+                          style: baseStyle,
+                          cursorColor:
+                              _renderedTableStart == null &&
+                                  _renderedCalloutStart == null
+                              ? null
+                              : Colors.transparent,
+                          // The caret height follows the rendered row (body, heading,
+                          // or image row) instead of a fixed preferred line height.
+                          cursorHeight: _caretHeight,
+                          cursorOpacityAnimates: true,
+                          selectionHeightStyle: BoxHeightStyle.tight,
+                          // The projection carries its own per-line metrics, so the
+                          // editable's forced body-style strut must stay disabled.
+                          strutStyle: StrutStyle.disabled,
+                          smartDashesType: SmartDashesType.disabled,
+                          smartQuotesType: SmartQuotesType.disabled,
+                          autocorrect: widget.autocorrect,
+                          enableSuggestions: widget.enableSuggestions,
+                          enableIMEPersonalizedLearning:
+                              widget.enableIMEPersonalizedLearning,
+                          decoration:
+                              widget.editorDecoration ??
+                              const InputDecoration(
+                                isCollapsed: true,
+                                border: InputBorder.none,
+                                filled: false,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                        ),
                       ),
                     ),
                   ),
@@ -1855,5 +1876,107 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
         ),
       ),
     );
+  }
+}
+
+
+/// Forces the document text field through layout whenever its editing value
+/// changes and aligns the native caret to the rendered glyph before paint.
+/// `EditableText` resets `cursorOffset` on every rebuild, so a post-frame fix
+/// alone paints one frame at the natural (wrong) caret position.
+class _CaretAligningBox extends SingleChildRenderObjectWidget {
+  const _CaretAligningBox({required this.controller, super.child});
+
+  final DocumentMarkdownEditingController controller;
+
+  @override
+  _RenderCaretAligningBox createRenderObject(BuildContext context) =>
+      _RenderCaretAligningBox(controller);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderCaretAligningBox renderObject,
+  ) {
+    renderObject.controller = controller;
+  }
+}
+
+class _RenderCaretAligningBox extends RenderProxyBox {
+  _RenderCaretAligningBox(this._controller);
+
+  DocumentMarkdownEditingController _controller;
+
+  set controller(DocumentMarkdownEditingController value) {
+    if (identical(value, _controller)) return;
+    if (attached) _controller.removeListener(_handleValueChanged);
+    _controller = value;
+    if (attached) _controller.addListener(_handleValueChanged);
+    markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _controller.addListener(_handleValueChanged);
+  }
+
+  @override
+  void detach() {
+    _controller.removeListener(_handleValueChanged);
+    super.detach();
+  }
+
+  void _handleValueChanged() {
+    // Selection-only changes repaint the caret without re-laying out the
+    // editable. Marking this box dirty runs performLayout again, so the
+    // alignment below happens in the same frame as the rebuild.
+    markNeedsLayout();
+  }
+
+  bool _hasLaidOut = false;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    // The first layout may run while ancestor render objects (for example the
+    // route transition's FractionalTranslation) have not assigned their size
+    // yet, and reading the caret rect resolves the caret's global position.
+    // Defer that first frame to the post-frame safety net; every later change
+    // (typing, caret movement, selection) is aligned before paint.
+    if (!_hasLaidOut) {
+      _hasLaidOut = true;
+      return;
+    }
+    // `getLocalRectForCaret` reads the editable's size. The layout callback
+    // scope (the same mechanism LayoutBuilder uses) permits reading it from a
+    // render object that is not the editable's direct parent.
+    invokeLayoutCallback<BoxConstraints>((constraints) {
+      final editable = _findDocumentEditable();
+      if (editable == null) return;
+      // A relayout boundary inside the field (for example the decoration)
+      // can stop the dirty chain between this box and the editable, so the
+      // editable may still be pending layout here. Lay it out first; the
+      // same frame's later layout pass reuses this result.
+      editable.layout(editable.constraints, parentUsesSize: true);
+      _applyCaretAlignment(editable, _controller.value);
+    });
+  }
+
+  RenderEditable? _findDocumentEditable() {
+    final targetLength = _controller.text.length;
+    RenderEditable? found;
+    void visit(RenderObject node) {
+      if (found != null) return;
+      if (node is RenderEditable && node.plainText.length == targetLength) {
+        found = node;
+        return;
+      }
+      node.visitChildren(visit);
+    }
+
+    final root = child;
+    if (root != null) visit(root);
+    return found;
   }
 }
