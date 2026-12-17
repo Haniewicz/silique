@@ -173,9 +173,12 @@ python3 tool/play_upload.py --key /sciezka/play-service-account.json \
 
 Bez `--commit` skrypt wgrywa bundle do roboczej edycji, ustawia tor, waliduje
 edycję i ją usuwa — niczego nie publikuje. Z `--commit` zatwierdza edycję:
-`alpha` to **Closed testing**, `internal` to **Internal testing**. Skrypt nie
-zmienia listy testerów (API `edits.testers` obsługuje tylko grupy Google;
-listy e-mail konfiguruje się w konsoli). Klucz konta usługi trzymać poza repo
+`alpha` to **Closed testing**, `internal` to **Internal testing**. Jeżeli
+odpowiedź na commit zaginie, skrypt nie usuwa edycji i nie ponawia commitu
+(nie jest idempotentny): odczytuje tor i mówi, czy `versionCode` już tam jest;
+przy niepewnym wyniku sprawdź Play Console. Skrypt nie zmienia listy testerów
+(API `edits.testers` obsługuje tylko grupy Google; listy e-mail konfiguruje
+się w konsoli). Klucz konta usługi trzymać poza repo
 (`.private/play-service-account.json`, 0600).
 
 ## 6. App content (deklaracje)

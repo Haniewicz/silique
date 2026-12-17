@@ -9,7 +9,7 @@ wydanie na tor). Brak sekretów w repo: klucz konta usługi podaje `--key` albo
 Użycie:
   python3 tool/play_upload.py --key /sciezka/play-service-account.json \
     --aab build/app-release.aab --track alpha --release-name 0.2.71 \
-    --notes-pl "…" --notes-en "…" --commit
+    --version-code 80 --notes-pl "…" --notes-en "…" --commit
 
 Wymaga Pythona 3 (stdlib) i `openssl` w PATH (JWT RS256).
 """
@@ -36,19 +36,44 @@ STATUSES = ("completed", "inProgress", "draft", "halted")
 NOTE_LIMIT = 500
 
 
+def api(
+    method: str,
+    url: str,
+    token: str | None = None,
+    payload: dict | None = None,
+) -> tuple[int, str]:
+    """`http()` with network failures reported as status 0, never raised.
+
+    A network error is materially different from an HTTP error: for a commit
+    the server may already have applied the edit even though the response was
+    lost, so callers must not treat status 0 like a rejected request.
+    """
+    try:
+        return http(method, url, token, payload)
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        return 0, f"błąd sieci ({error.__class__.__name__}: {error})"
+
+
 def get_token(key_path: str) -> str:
-    with open(key_path, encoding="utf-8") as fh:
-        key = json.load(fh)
+    try:
+        with open(key_path, encoding="utf-8") as fh:
+            key = json.load(fh)
+        email = key["client_email"]
+        private_key = key["private_key"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Nie mogę wczytać klucza {key_path}: {error}", file=sys.stderr)
+        raise SystemExit(2)
+
     now = int(time.time())
     jwt = sign_jwt(
         {
-            "iss": key["client_email"],
+            "iss": email,
             "scope": SCOPE,
             "aud": TOKEN_URL,
             "iat": now,
             "exp": now + 3600,
         },
-        key["private_key"],
+        private_key,
     )
     form = (
         "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion="
@@ -62,19 +87,29 @@ def get_token(key_path: str) -> str:
     )
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
-            return json.loads(resp.read().decode())["access_token"]
+            token_body = json.loads(resp.read().decode())
     except urllib.error.HTTPError as error:
         print(
             f"Nie udało się pobrać tokenu ({error.code}): {error.read().decode(errors='replace')}",
             file=sys.stderr,
         )
         raise SystemExit(1)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        print(f"Nie udało się pobrać tokenu: {error}", file=sys.stderr)
+        raise SystemExit(1)
+    token = token_body.get("access_token") if isinstance(token_body, dict) else None
+    if not token:
+        print("Odpowiedź tokenu nie zawiera access_token.", file=sys.stderr)
+        raise SystemExit(1)
+    return token
 
 
 def upload_bundle(token: str, package: str, edit_id: str, path: str) -> dict:
     with open(path, "rb") as fh:
         data = fh.read()
     url = f"{UPLOAD}/applications/{package}/edits/{edit_id}/bundles?uploadType=media"
+    # `data` is bytes, so reusing the same Request object across retries is
+    # safe: urlopen does not consume the stored payload.
     req = urllib.request.Request(
         url,
         data=data,
@@ -127,19 +162,48 @@ def make_release(args) -> dict:
     return {"track": args.track, "releases": [release]}
 
 
-def show_track(token: str, package: str, track: str) -> None:
-    status, body = http("POST", f"{API}/applications/{package}/edits", token, {})
+def read_track(token: str, package: str, track: str) -> list[dict] | None:
+    """Returns the releases currently on a track (fresh, read-only edit)."""
+    status, body = api("POST", f"{API}/applications/{package}/edits", token, {})
     if status != 200:
-        print(f"UWAGA: nie mogę utworzyć edycji do odczytu ({status}): {body[:300]}", file=sys.stderr)
+        print(
+            f"UWAGA: nie mogę utworzyć edycji do odczytu toru ({status}): {body[:300]}",
+            file=sys.stderr,
+        )
+        return None
+    edit_id = json.loads(body)["id"]
+    try:
+        status, body = api(
+            "GET",
+            f"{API}/applications/{package}/edits/{edit_id}/tracks/{track}",
+            token,
+        )
+        if status != 200:
+            print(
+                f"UWAGA: nie mogę odczytać toru {track} ({status}): {body[:300]}",
+                file=sys.stderr,
+            )
+            return None
+        return json.loads(body).get("releases", [])
+    finally:
+        api("DELETE", f"{API}/applications/{package}/edits/{edit_id}", token)
+
+
+def show_track(token: str, package: str, track: str) -> None:
+    releases = read_track(token, package, track)
+    if releases is not None:
+        print(f"TOR {track}:")
+        print(json.dumps(releases, ensure_ascii=False, indent=2))
+    status, body = api("POST", f"{API}/applications/{package}/edits", token, {})
+    if status != 200:
+        print(
+            f"UWAGA: nie mogę utworzyć edycji do odczytu bundle ({status}): {body[:300]}",
+            file=sys.stderr,
+        )
         return
     edit_id = json.loads(body)["id"]
     try:
-        status, body = http(
-            "GET", f"{API}/applications/{package}/edits/{edit_id}/tracks/{track}", token
-        )
-        print(f"TOR {track}: HTTP {status}")
-        print(body)
-        status, body = http(
+        status, body = api(
             "GET", f"{API}/applications/{package}/edits/{edit_id}/bundles", token
         )
         if status == 200:
@@ -151,7 +215,13 @@ def show_track(token: str, package: str, track: str) -> None:
                     f"sha256={bundle.get('sha256')} sha1={bundle.get('sha1')}"
                 )
     finally:
-        http("DELETE", f"{API}/applications/{package}/edits/{edit_id}", token)
+        api("DELETE", f"{API}/applications/{package}/edits/{edit_id}", token)
+
+
+def positive_int(value: str) -> str:
+    if not value.isdigit() or int(value) <= 0:
+        raise argparse.ArgumentTypeError("versionCode must be a positive integer")
+    return value
 
 
 def main() -> int:
@@ -165,7 +235,7 @@ def main() -> int:
     parser.add_argument("--aab", required=True)
     parser.add_argument("--track", default="alpha")
     parser.add_argument("--release-name", default="")
-    parser.add_argument("--version-code", required=True)
+    parser.add_argument("--version-code", required=True, type=positive_int)
     parser.add_argument("--status", default="completed", choices=STATUSES)
     parser.add_argument("--notes-pl", default="")
     parser.add_argument("--notes-en", default="")
@@ -186,22 +256,26 @@ def main() -> int:
     with open(args.aab, "rb") as fh:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             digest.update(chunk)
-    print(f"AAB: {args.aab} ({os.path.getsize(args.aab)} B, sha256 {digest.hexdigest()})")
+    print(
+        f"AAB: {args.aab} ({os.path.getsize(args.aab)} B, sha256 {digest.hexdigest()})"
+    )
 
     token = get_token(args.key)
-    status, body = http("POST", f"{API}/applications/{args.package}/edits", token, {})
+    status, body = api("POST", f"{API}/applications/{args.package}/edits", token, {})
     if status != 200:
         print(f"BŁĄD edits.insert ({status}): {body[:1500]}", file=sys.stderr)
         return 1
     edit_id = json.loads(body)["id"]
     print(f"Edycja: {edit_id}")
-    committed = False
+    # Set to False as soon as a commit is attempted; an unconfirmed commit must
+    # never be followed by DELETE (the edit may already be live).
+    cleanup = True
     try:
         bundle = upload_bundle(token, args.package, edit_id, args.aab)
         print(f"Bundle: {json.dumps(bundle, ensure_ascii=False)}")
         release = make_release(args)
         print(f"Tor {args.track}: {json.dumps(release, ensure_ascii=False)}")
-        status, body = http(
+        status, body = api(
             "PUT",
             f"{API}/applications/{args.package}/edits/{edit_id}/tracks/{args.track}",
             token,
@@ -212,11 +286,16 @@ def main() -> int:
             return 1
         print(f"Tor zaktualizowany: {body[:600]}")
 
-        status, body = http(
-            "POST", f"{API}/applications/{args.package}/edits/{edit_id}:validate", token, {}
+        status, body = api(
+            "POST",
+            f"{API}/applications/{args.package}/edits/{edit_id}:validate",
+            token,
+            {},
         )
         if status != 200:
-            print(f"BŁĄD walidacji edycji ({status}): {body[:2000]}", file=sys.stderr)
+            print(
+                f"BŁĄD walidacji edycji ({status}): {body[:2000]}", file=sys.stderr
+            )
             return 1
         print("Walidacja edycji: OK")
 
@@ -225,22 +304,60 @@ def main() -> int:
             print(json.dumps(release, ensure_ascii=False, indent=2))
             return 0
 
-        status, body = http(
-            "POST", f"{API}/applications/{args.package}/edits/{edit_id}:commit", token, {}
+        # A commit is not idempotent: do not retry it blindly. Only an HTTP
+        # rejection proves the edit was not committed; a lost response does
+        # not, so keep the edit and read the track back instead.
+        cleanup = False
+        status, body = api(
+            "POST",
+            f"{API}/applications/{args.package}/edits/{edit_id}:commit",
+            token,
+            {},
         )
+        if status == 0:
+            print(
+                "UWAGA: brak odpowiedzi na commit — wynik nieznany; nie usuwam edycji.",
+                file=sys.stderr,
+            )
+            releases = read_track(token, args.package, args.track)
+            if releases is not None and any(
+                args.version_code in (release.get("versionCodes") or [])
+                for release in releases
+            ):
+                print(
+                    f"POTWIERDZONE: tor {args.track} zawiera versionCode "
+                    f"{args.version_code}."
+                )
+                print(json.dumps(releases, ensure_ascii=False, indent=2))
+                return 0
+            print(
+                "NIE POTWIERDZONO commitu; sprawdź Play Console, zanim powtórzysz.",
+                file=sys.stderr,
+            )
+            return 1
         if status != 200:
+            # The server rejected the commit, so the edit is still safe to drop.
+            cleanup = True
             print(f"BŁĄD commit ({status}): {body[:2000]}", file=sys.stderr)
             return 1
-        committed = True
         print(f"COMMIT OK: {body[:800]}")
-        show_track(token, args.package, args.track)
+        try:
+            show_track(token, args.package, args.track)
+        except Exception as error:  # an already committed release must not fail here
+            print(f"UWAGA: odczyt toru po commicie nieudany: {error}", file=sys.stderr)
         return 0
     finally:
-        if not committed:
-            status, _ = http(
+        if cleanup:
+            status, _ = api(
                 "DELETE", f"{API}/applications/{args.package}/edits/{edit_id}", token
             )
-            print(f"Edycja usunięta: HTTP {status}")
+            if status in (200, 204):
+                print(f"Edycja usunięta: HTTP {status}")
+            else:
+                print(
+                    f"UWAGA: nie udało się usunąć edycji (HTTP {status}); wygaśnie sama.",
+                    file=sys.stderr,
+                )
 
 
 if __name__ == "__main__":
