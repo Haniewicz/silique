@@ -147,6 +147,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   final _hiddenNotes = <String, Note>{};
   final _editorImages = <ImageProvider<Object>>{};
   final _imageViewerDismiss = ValueNotifier<int>(0);
+  // The badge is the one shell widget that must react to the first dirty
+  // keystroke; rebuild it locally instead of rebuilding the whole workspace.
+  final _syncBadgeTick = ValueNotifier<int>(0);
   Future<void> _hiddenPending = Future<void>.value();
   Object? _hiddenSaveError;
   bool _revealingHidden = false;
@@ -1069,6 +1072,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     unawaited(_syncStatusChanges?.cancel());
     _evictEditorImages();
     _imageViewerDismiss.dispose();
+    _syncBadgeTick.dispose();
     if (_inHidden) {
       _loading = true;
       _title.clear();
@@ -1227,6 +1231,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _observedTitle = _title.text;
     _observedBody = _editor.text;
     _generation++;
+    if (!_dirty) _syncBadgeTick.value++;
     _dirty = true;
     _autosave?.cancel();
 
@@ -3779,7 +3784,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         Positioned(
                           right: 14,
                           bottom: bottomNavVisible ? 68 : 8,
-                          child: _syncBadge(small: true),
+                          child: _liveSyncBadge(small: true),
                         ),
                       if (_quickSwitcherOpen)
                         Positioned.fill(child: _quickSwitcher()),
@@ -6012,6 +6017,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// succeeded, an orange cloud-off only for a genuine failed attempt, and a
   /// muted outline when idle (also the only state a local vault ever shows).
   /// The readable state lives in the hover tooltip.
+  /// Rebuilds just the badge when the pending state changes on the first
+  /// keystroke; other sync changes still come through the workspace setState.
+  Widget _liveSyncBadge({bool small = false}) => ListenableBuilder(
+    listenable: _syncBadgeTick,
+    builder: (context, _) => _syncBadge(small: small),
+  );
+
   Widget _syncBadge({bool small = false}) {
     final localOnly = vault?.syncEnabled != true;
     // A skipped vault counts as a genuinely unsuccessful pass alongside a save
@@ -6863,7 +6875,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           ),
                         )
                       else
-                        _syncBadge(small: true),
+                        _liveSyncBadge(small: true),
                     ],
                   ),
                 ),
