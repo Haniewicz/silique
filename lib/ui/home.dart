@@ -1210,7 +1210,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _forgetHidden();
       return;
     }
-    if (mounted) setState(() {});
+    // Typing must not rebuild the whole workspace: the title and document
+    // fields update themselves, and the small live labels (tags, word count)
+    // listen to the editor locally. Keep source mode's mirror in step for
+    // programmatic edits (formatting, undo/redo) without a full rebuild.
+    if (_source && _raw != null && _raw!.value != _editor.value) {
+      _raw!.value = _editor.value;
+    }
     _scheduleWikiAnchorUpdate();
     if (_title.text == _observedTitle && _editor.text == _observedBody) {
       if (_finding && _find.text.isNotEmpty) _refreshFind();
@@ -2527,8 +2533,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       final value = _editor.value;
       if (value == _wikiAnchorValue) return;
       _wikiAnchorValue = value;
-      final next = _wikiCaretRect();
-      if (next == _wikiCaret) return;
+      // The panel only exists while the caret is inside a `[[` link. Do not
+      // turn every ordinary keystroke into a full workspace rebuild just to
+      // keep a hidden anchor rectangle fresh.
+      final wiki = _wikiPrefix != null;
+      final next = wiki ? _wikiCaretRect() : null;
+      if (!wiki && next == _wikiCaret) return;
+      // While suggestions are open the query text can change without moving
+      // the caret, so refresh them even when the anchor rectangle is stable.
       setState(() => _wikiCaret = next);
     });
   }
@@ -6420,7 +6432,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return _menuPresentation(body);
   }
 
-  Widget _noteHeading(bool mobile, List<String> tags) => Column(
+  /// Tags shown above the title: explicit tags plus hashtags in the body.
+  /// Recomputed from a local listener so typing never rebuilds the workspace.
+  List<String> _liveTags() {
+    final tags = <String>{};
+    if (_selected != null) tags.addAll(_selected!.tags);
+    tags.addAll(
+      RegExp(
+        r'(?:^|\s)#([\p{L}\p{N}_-]+)',
+        unicode: true,
+      ).allMatches(_editor.text).map((m) => m.group(1)!),
+    );
+    return tags.take(8).toList();
+  }
+
+  int _wordCount() {
+    final text = _editor.text.trim();
+    return text.isEmpty ? 0 : text.split(RegExp(r'\s+')).length;
+  }
+
+  Widget _noteHeading(bool mobile) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Padding(
@@ -6488,44 +6519,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ),
       Padding(
         padding: EdgeInsets.fromLTRB(mobile ? 22 : 32, 8, 24, 8),
-        child: Wrap(
-          spacing: 7,
-          runSpacing: 5,
-          children: [
-            for (final tag in tags)
-              InkWell(
-                onTap: () {
-                  _search.text = '#$tag';
-                  setState(() => _mobileEditor = false);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
+        child: ListenableBuilder(
+          listenable: _editor,
+          builder: (context, _) {
+            final tags = _liveTags();
+            return Wrap(
+              spacing: 7,
+              runSpacing: 5,
+              children: [
+                for (final tag in tags)
+                  InkWell(
+                    onTap: () {
+                      _search.text = '#$tag';
+                      setState(() => _mobileEditor = false);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: chipBg,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        '#$tag',
+                        style: const TextStyle(fontSize: 11, color: chipText),
+                      ),
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: chipBg,
-                    borderRadius: BorderRadius.circular(7),
+                if (!_inHidden)
+                  Tooltip(
+                    message: tr('Edytuj tagi', 'Edit tags'),
+                    child: InkWell(
+                      onTap: _editTags,
+                      borderRadius: BorderRadius.circular(12),
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(Icons.add, size: 16, color: muted),
+                      ),
+                    ),
                   ),
-                  child: Text(
-                    '#$tag',
-                    style: const TextStyle(fontSize: 11, color: chipText),
-                  ),
-                ),
-              ),
-            if (!_inHidden)
-              Tooltip(
-                message: tr('Edytuj tagi', 'Edit tags'),
-                child: InkWell(
-                  onTap: _editTags,
-                  borderRadius: BorderRadius.circular(12),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.add, size: 16, color: muted),
-                  ),
-                ),
-              ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     ],
@@ -6570,13 +6607,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
       );
     }
-    final tags = <String>{
-      ..._selected!.tags,
-      ...RegExp(
-        r'(?:^|\s)#([\p{L}\p{N}_-]+)',
-        unicode: true,
-      ).allMatches(_editor.text).map((m) => m.group(1)!),
-    }.take(8).toList();
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -6740,7 +6770,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     // centered column capped at 820 px so long lines stay
                     // readable; the toolbar, tabs and status stay full width.
                     columnMaxWidth: mobile ? null : 820,
-                    heading: _noteHeading(mobile, tags),
+                    heading: _noteHeading(mobile),
                     onBlankTap: _focusBodyEnd,
                     bodyBuilder: (scroll) => _source
                         ? _sourceBody(null, expands: false)
@@ -6773,14 +6803,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       Flexible(
-                        child: Text(
-                          tr(
-                            '${_editor.text.trim().isEmpty ? 0 : _editor.text.trim().split(RegExp(r'\s+')).length} słów',
-                            '${_editor.text.trim().isEmpty ? 0 : _editor.text.trim().split(RegExp(r'\s+')).length} words',
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 9, color: muted),
+                        child: ListenableBuilder(
+                          listenable: _editor,
+                          builder: (context, _) {
+                            final words = _wordCount();
+                            return Text(
+                              tr('$words słów', '$words words'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 9,
+                                color: muted,
+                              ),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 12),

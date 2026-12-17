@@ -869,4 +869,27 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'typing updates word count and hashtags without a workspace rebuild',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo, const Size(1380, 880));
+      await tester.tap(card(repo, 'Delta'));
+      await tester.pumpAndSettle();
+      final body = find.byKey(const ValueKey('livemd-document-field'));
+      await tester.enterText(body, 'jeden dwa trzy\n#nowy-tag');
+      await tester.pump();
+      // The labels listen to the editor locally; they must update even though
+      // the full Home no longer setStates on every keystroke.
+      expect(find.text('#nowy-tag'), findsOneWidget);
+      final labels = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data ?? '')
+          .where((text) => text.contains('słów') || text.contains('words'));
+      expect(labels.any((text) => text.startsWith('4 ')), isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
