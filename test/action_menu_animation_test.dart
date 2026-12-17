@@ -55,8 +55,10 @@ void main() {
       await openNoteMenu(tester, repo);
       await tester.pump(); // first frame of the opening animation
 
-      // Every row is already in the tree on the first frame (no stagger) and
-      // the divider is present.
+      // Every row and the divider are mounted on the first frame. The stock
+      // popup also mounted all rows immediately (and faded them one by one), so
+      // the real discriminator is the single card-level FadeTransition plus the
+      // ScaleTransition asserted below.
       expect(find.byType(SiliquePopupItem<String>), findsNWidgets(9));
       expect(find.byType(PopupMenuDivider), findsOneWidget);
       expect(find.text('Open in a tab'), findsOneWidget);
@@ -82,6 +84,9 @@ void main() {
       expect(card, findsOneWidget);
       expect(scale, findsOneWidget);
       expect(fade, findsOneWidget);
+      // Exactly one fade covers the whole card. The previous stock menu also
+      // had a FadeTransition per row, so the first row reported two fade
+      // ancestors, and it had no ScaleTransition at all.
 
       final scaleWidget = tester.widget<ScaleTransition>(scale);
       // The whole card scales from the anchor corner, never from its center.
@@ -225,4 +230,54 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('right-to-left menu grows left and scales from the top-right', (
+    tester,
+  ) async {
+    // The app has no RTL locale yet, but the route follows Directionality like
+    // the stock popup: on a tie it grows and scales from the reading-direction
+    // side. Wrapping the navigator keeps the route context under RTL.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: siliqueTheme(),
+        builder: (context, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showSiliqueMenu<String>(
+                  context: context,
+                  // left == right, so RTL decides the growth direction.
+                  position: const RelativeRect.fromLTRB(400, 40, 400, 560),
+                  items: const [
+                    SiliquePopupItem(value: 'first', child: Text('First')),
+                  ],
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pump(); // first frame of the opening animation
+    final scale = tester.widget<ScaleTransition>(
+      find.ancestor(
+        of: find.byType(SiliquePopupItem<String>),
+        matching: find.byType(ScaleTransition),
+      ),
+    );
+    expect(scale.alignment, Alignment.topRight);
+    await tester.pumpAndSettle();
+    final card = find.ancestor(
+      of: find.byType(SiliquePopupItem<String>),
+      matching: find.byType(Material),
+    );
+    expect(tester.getRect(card).left, greaterThanOrEqualTo(0));
+    expect(tester.getRect(card).right, lessThanOrEqualTo(800));
+    expect(tester.takeException(), isNull);
+  });
 }

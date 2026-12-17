@@ -1,3 +1,35 @@
+// The route, layout and dismissal mechanics in this file are derived from
+// Flutter's showMenu / _PopupMenuRoute / _PopupMenuRouteLayout
+// (packages/flutter/lib/src/material/popup_menu.dart and
+// packages/flutter/lib/src/widgets/routes.dart).
+//
+// Copyright 2014 The Flutter Authors. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+//     * Redistributions of source code must retain the above copyright
+//       notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+//       copyright notice, this list of conditions and the following
+//       disclaimer in the documentation and/or other materials provided
+//       with the distribution.
+//     * Neither the name of Google Inc. nor the names of its
+//       contributors may be used to endorse or promote products derived
+//       from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -188,6 +220,9 @@ class _SiliqueMenu<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Follow the shared popup-menu theme (theme.dart popupMenuTheme) so this
+    // menu cannot drift from the other menus when the tokens change.
+    final PopupMenuThemeData theme = Theme.of(context).popupMenuTheme;
     final Widget card = ConstrainedBox(
       constraints: const BoxConstraints(
         minWidth: _kMenuMinWidth,
@@ -202,7 +237,7 @@ class _SiliqueMenu<T> extends StatelessWidget {
           explicitChildNodes: true,
           label: semanticLabel,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(8),
+            padding: theme.menuPadding ?? const EdgeInsets.all(8),
             child: ListBody(children: items),
           ),
         ),
@@ -215,11 +250,11 @@ class _SiliqueMenu<T> extends StatelessWidget {
         scale: Tween<double>(begin: 0.94, end: 1.0).animate(animation),
         alignment: scaleAlignment,
         child: Material(
-          color: menuGraphite,
-          surfaceTintColor: Colors.transparent,
-          elevation: 8,
-          shadowColor: Colors.black54,
-          shape: menuShape,
+          color: theme.color ?? menuGraphite,
+          surfaceTintColor: theme.surfaceTintColor ?? Colors.transparent,
+          elevation: theme.elevation ?? 8,
+          shadowColor: theme.shadowColor ?? Colors.black54,
+          shape: theme.shape ?? menuShape,
           type: MaterialType.card,
           child: card,
         ),
