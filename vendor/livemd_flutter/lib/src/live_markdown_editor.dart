@@ -260,6 +260,8 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
   bool _taskPointerActive = false;
   int _taskPointerGeneration = 0;
   bool _caretVisibilityScheduled = false;
+  int _caretVisibilityEpoch = 0;
+  bool _taskRevealSuppressed = false;
   Size? _lastViewportSize;
 
   @override
@@ -907,11 +909,15 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
   void didChangeMetrics() => _scheduleCaretVisibility();
 
   void _scheduleCaretVisibility() {
-    if (_caretVisibilityScheduled || !mounted) return;
+    if (_caretVisibilityScheduled || !mounted || _taskRevealSuppressed) return;
     _caretVisibilityScheduled = true;
+    final epoch = _caretVisibilityEpoch;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _caretVisibilityScheduled = false;
+      // A checkbox toggle supersedes any reveal queued before the tap; the
+      // caret must stay where it was even when the field already has focus.
       if (!mounted ||
+          epoch != _caretVisibilityEpoch ||
           !_focusNode.hasFocus ||
           !_textController.selection.isValid ||
           !_textController.selection.isCollapsed) {
@@ -1192,9 +1198,19 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
       composing: TextRange.empty,
     );
     _lastTypingEdit = null;
-    widget.controller.setValue(nextValue, origin: _taskOrigin);
-    widget.onTaskToggle?.call(marker, checked);
-    _focusNode.requestFocus();
+    // Toggling a checkbox is not caret navigation: keep the existing focus and
+    // selection without revealing an off-screen caret. The suppression also
+    // invalidates a reveal already queued by the pointer-down selection noise.
+    final hadFocus = _focusNode.hasFocus;
+    _taskRevealSuppressed = true;
+    _caretVisibilityEpoch++;
+    try {
+      widget.controller.setValue(nextValue, origin: _taskOrigin);
+      widget.onTaskToggle?.call(marker, checked);
+    } finally {
+      _taskRevealSuppressed = false;
+    }
+    if (hadFocus) _focusNode.requestFocus();
   }
 
   void _handleBlockInteraction(MarkdownBlock block) {
