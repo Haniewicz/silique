@@ -43,6 +43,7 @@ import 'highlight_controller.dart';
 import 'quick_switcher.dart';
 import 'theme.dart';
 import 'menus.dart';
+import 'menu_route.dart';
 import 'top_pull_dismiss.dart';
 import 'mobile_note_viewport.dart';
 import 'vault_import_dialog.dart';
@@ -2825,7 +2826,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   ) {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final p = point ?? overlay.localToGlobal(overlay.size.center(Offset.zero));
-    return showMenu<String>(
+    return showSiliqueMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
         Rect.fromLTWH(p.dx, p.dy, 0, 0),
