@@ -158,6 +158,26 @@ java -jar bundletool-all-1.18.1.jar dump manifest --bundle "$B" --module base | 
 3. **Production**: Create release → AAB → staged rollout (np. 10% → 100%).
    Review zwykle ≤7 dni. Rollout można wstrzymać (Halt rollout).
 
+### Upload przez Play Developer API (od 2026-12-17)
+
+Dostęp konta usługi do `pl.silique.app` sprawdza read-only
+`python3 tool/play_api_check.py --key <klucz>`. Po zbudowaniu AAB workflow
+`android-play.yml`:
+
+```sh
+python3 tool/play_upload.py --key /sciezka/play-service-account.json \
+  --aab app-release.aab --track alpha --release-name 0.2.71 --version-code 80 \
+  --notes-pl "…" --notes-en "…"
+# po sprawdzeniu wyniku: to samo wywołanie z --commit
+```
+
+Bez `--commit` skrypt wgrywa bundle do roboczej edycji, ustawia tor, waliduje
+edycję i ją usuwa — niczego nie publikuje. Z `--commit` zatwierdza edycję:
+`alpha` to **Closed testing**, `internal` to **Internal testing**. Skrypt nie
+zmienia listy testerów (API `edits.testers` obsługuje tylko grupy Google;
+listy e-mail konfiguruje się w konsoli). Klucz konta usługi trzymać poza repo
+(`.private/play-service-account.json`, 0600).
+
 ## 6. App content (deklaracje)
 
 - **Privacy policy**: `https://haniewicz.github.io/silique-privacy/`
