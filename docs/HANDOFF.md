@@ -1,3 +1,106 @@
+# Silique 0.2.73+82 — release published
+
+2026-12-17, on the owner instruction ("Popraw i zrób release gh + sklep play"), [Silique 0.2.73](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.73)
+was published: seven installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4
+packages) plus `SHA256SUMS.txt`; both signed update feeds point at build 82. Source code for
+every package: `60e9815a3424c128c26f20759e65704c8f6f403a` (`main`, 0.2.73+82). Scope and notes: [0.2.73](0.2.73.md).
+
+Scope: five owner-reported defects. Toggling a task checkbox in a long note no longer moves
+focus or scrolls to the caret at the end (it keeps the selection and does not request focus
+when the editor was unfocused; a suppress/epoch guard also covers pointer-down noise). Quote
+bars are drawn by the editor as a 2.5 px rule shaped like the `>` column instead of the
+U+258F glyph missing from Inter and Roboto Mono, so Linux no longer picks a fallback font;
+source reveal, offsets and scaling stay 1:1. Images: clicking opens a full-screen viewer;
+clicking outside (or Escape/Back) closes it; on desktop a right-click on the image in the
+note or viewer offers Copy, converting the source to PNG and writing it to the system
+clipboard; images can be pasted from the desktop clipboard on Linux, macOS and Windows
+(Android already supported clipboard images). Hidden-note viewers close when the hidden
+session locks/leaves and an in-flight inline copy is revoked by `canCopy`; the native
+channel only reads on explicit paste and only writes on explicit copy. Typing: the caret is
+now aligned in the layout phase before paint by a `RenderProxyBox` around the field (it
+forces the editable's pending layout, including selection-only changes) and the post-frame
+alignment remains as a safety net; no one-frame vertical jump. Performance: Home no longer
+setStates on every keystroke; word count and hashtags listen locally, the badge updates
+through a `ValueNotifier` on the first dirty keystroke, and the wiki anchor is only computed
+while `[[` is active; the vendor caches complex blocks, skips code-background measurement
+without code fences, skips the image-range scan without `![`, and uses cached blocks in the
+code-fence check. Other actions, protocol, encryption, sync, revision format, server,
+signing and desktop update channels are unchanged. `versionCode` is 82.
+
+Orchestration: mode 3 (architect, three developers, independent reviewer; Agent Teams,
+off-peak). The architect produced `.tools/0.2.73-architecture.md` (root causes with
+file:line, performance probes and pitfalls). The editor worker delivered the checkbox,
+quote-bar, caret and vendor-performance changes plus the image context-menu API; the images
+worker delivered the viewer, PNG copy, desktop read/write Dart layer and Home image wiring;
+the native worker delivered the Linux GTK3/GTK4, macOS and Windows clipboard channel (and
+compiled the Linux sources against real GTK 3.24.49/4.18.6 headers and type-checked the
+Windows runner with MinGW-w64 GCC 14). The Lead removed the per-keystroke Home rebuild,
+fixed the sync badge (reviewer BLOCKER), wired the inline right-click menu with hidden-state
+revocation, and ran the gates. The reviewer first found the sync-badge regression (missing
+pending spinner on the first keystroke) and, after the fix, returned **APPROVE WITH FIXES**
+with no blocker: MAJOR-1 (desktop `read()` did not catch `PlatformException`, so a busy
+Windows clipboard would silently drop a text paste) was fixed with a fallback and a test;
+MAJOR-2 (release notes promised Copy on every platform, missing the Windows PNG-only
+limit) was fixed in `docs/0.2.73.md`. The reviewer's minor findings (Home-level integration
+tests, a narrow in-flight hidden-copy race, the pre-existing placeholder PNG) did not
+block the release.
+
+Runs: macOS/Android `50150049223`, Windows `50150056351`, Linux GTK4 `50150010746`,
+Android Play AAB `50150018168`, signed preparation `50158157076`, publication
+`50158706929` — all `success`. Candidate draft `candidate-0.2.73-82` carried the seven
+installers; `collect` verified provenance and Linux sums; the signed preparation and
+publication workflows succeeded. `latest.json` advertises 0.2.73/82 and its signature was
+verified with the shipped `tool/check_update_feed.dart`; `appcast.xml` advertises build 82;
+the APK is versionCode 82 / versionName 0.2.73 and verifies with
+`d6d285cb…18ea9b`; an anonymous DMG download answers `200`; all seven installer digests
+match `SHA256SUMS.txt`.
+
+Evidence: `silique preflight 60e9815` → **PREFLIGHT OK** (`+1458 ~46`, analyze clean; log
+`artifacts/preflight-60e9815.log`); the full suite on `3bdb574` was `+1457 ~46`, exit 0.
+New regression tests: `editor_task_toggle_scroll_test.dart` (mobile/desktop, tall note,
+unfocused and focused field; RED scroll 0→4471), `editor_blockquote_bar_test.dart` (no
+U+258F, continuous bars, scaling, reveal, selection), `editor_caret_alignment_test.dart`
+(real Inter/RobotoMono; first frame after typing and selection-only, headings, body, code,
+soft wrap, empty line, range; RED cursorOffset 0 vs −5.27), `editor_block_cache_test.dart`
+(one block parse per text change, zero on selection-only; RED 3→1),
+`editor_image_context_menu_test.dart`, `image_viewer_test.dart` (10 tests including
+outside/Escape/back, attachment bytes, hidden-lock close and eviction, Android no menu,
+canCopy, inline right-click), `image_sources_test.dart`,
+`native_image_clipboard_desktop_test.dart` (14, including busy-clipboard text fallback),
+`editor_clipboard_desktop_test.dart` (3), and the workspace guard (live word count/hashtags
+plus zero `HomeScreen` rebuilds while typing). Lead performance probe on the same harness:
+Home typing median 84.9 → 41.0 ms; editor-only typing 35.6 → 33.1–35.4 ms with the vendor
+changes; the reviewer's Home probes with Inter confirmed first-frame caret alignment and no
+checkbox scroll. Visual: `artifacts/quote-bar-0.2.73/before.webp` and `after.png` (real
+Inter, 792×159, quoted excerpt from `FEATURES.md`); the after image shows solid quote rules
+and no fallback glyph. Portable checks: branding 3 OK, native language 4 OK (1 skip),
+Linux native deps 4 OK (1 skip), Windows shutdown 2 OK, keychain labels 7 OK.
+
+Google Play: AAB from run `50150018168` (package `pl.silique.app`, versionCode 82,
+versionName 0.2.73, upload-key certificate `fa1b2470…505e`, SHA-256
+`015425aa…ef15`, 67 145 267 B) was uploaded through the Play Developer API to **Closed
+testing (`alpha`)** as release `0.2.73` (status `completed`) on 2026-12-17. Read-back:
+`alpha` lists versionCode 82 `completed`; the bundle list contains 82 with the same SHA;
+`internal` stays at 79. `edits.testers` exposes only Google Groups, so the tester list is
+managed in the Play Console. Play review/availability of the new alpha build was not
+observable from here.
+
+Known limitations: the desktop clipboard was verified by compiling the Linux/Windows code
+and by widget tests with a mocked channel, not by a real clipboard round-trip on any
+platform; macOS/Windows/GTK4 runners were compiled only by the release CI (not on the
+AiBrain host before dispatch); no physical Android/IME/120 Hz testing; the first layout of
+a freshly mounted editor relies on the post-frame caret fallback for one frame; an empty
+quote line (`>` alone) leaves a small gap before the next quote bar; Windows Copy writes
+only the PNG clipboard format (apps that read only CF_DIB may not see it) and reads PNG plus
+DIB/DIBV5; the Linux GTK3 runner is parity-only (the release uses GTK4). The server was not
+touched by this release.
+
+Post-release docs: `docs/0.2.73.md` (publication evidence), this HANDOFF entry and the
+`docs/releases.md` pointer. The release artifacts were built from `60e9815`; these
+docs-only commits came afterwards.
+
+---
+
 # Silique 0.2.72+81 — release published
 
 2026-12-17, on the owner instruction ("Kolejna rzecz do poprawy. Menu akcji zaznaczonego
