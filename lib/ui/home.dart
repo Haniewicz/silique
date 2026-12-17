@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,6 +7,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'image_attachment_provider.dart';
+import 'image_viewer.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -146,6 +146,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Timer? _hiddenWatch;
   final _hiddenNotes = <String, Note>{};
   final _editorImages = <ImageProvider<Object>>{};
+  final _imageViewerDismiss = ValueNotifier<int>(0);
   Future<void> _hiddenPending = Future<void>.value();
   Object? _hiddenSaveError;
   bool _revealingHidden = false;
@@ -1067,6 +1068,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     unawaited(_hiddenChanges?.cancel());
     unawaited(_syncStatusChanges?.cancel());
     _evictEditorImages();
+    _imageViewerDismiss.dispose();
     if (_inHidden) {
       _loading = true;
       _title.clear();
@@ -1829,6 +1831,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return image;
   }
 
+  void _openImage(String destination, String alt) {
+    unawaited(_showImage(destination, alt));
+  }
+
+  Future<void> _showImage(String destination, String alt) async {
+    final vaultId = _vaultId;
+    if (!mounted || vaultId == null || _selected == null) return;
+    final source = resolveSiliqueImageSource(
+      destination: destination,
+      notebook: repo,
+      vaultId: vaultId,
+      track: _trackEditorImage,
+      alt: alt,
+      sensitive: _inHidden,
+    );
+    if (source == null) {
+      _notify(
+        tr('Nie można otworzyć tego obrazu.', 'This image cannot be opened.'),
+      );
+      return;
+    }
+    await showSiliqueImageViewer(
+      context,
+      source: source,
+      closeWhen: _imageViewerDismiss,
+    );
+  }
+
   void _evictEditorImages() {
     // These providers use themselves as synchronous cache keys. Evicting pending
     // entries detaches cache listeners, so late decodes cannot reinsert pixels.
@@ -1840,6 +1870,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   void _forgetHidden() {
     if (!mounted) return;
+    // Close a full-screen viewer before wiping hidden state so private
+    // pixels cannot outlive the editor that owns them.
+    _imageViewerDismiss.value++;
     _hiddenEpoch++;
     _loading = true;
     _title.clear();
@@ -6399,33 +6432,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
             onLinkTap: (url, _) => _openLink(url),
             onWikiLinkTap: (target, _) => _wiki(target),
+            onImageTap: _openImage,
             imageResolver: (destination) {
-              if (destination.startsWith('silique-image:')) {
-                return _trackEditorImage(
-                  AttachmentImage(
-                    repo,
-                    _vaultId!,
-                    destination.substring('silique-image:'.length),
-                  ),
-                );
-              }
-              final uri = Uri.tryParse(destination);
-              if (uri?.scheme == 'data' &&
-                  uri?.data?.isBase64 == true &&
-                  uri!.data!.mimeType.startsWith('image/')) {
-                return _trackEditorImage(
-                  MemoryImage(uri.data!.contentAsBytes()),
-                );
-              }
-              return _trackEditorImage(
-                MemoryImage(
-                  Uint8List.fromList(
-                    base64Decode(
-                      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=',
-                    ),
-                  ),
-                ),
+              final source = resolveSiliqueImageSource(
+                destination: destination,
+                notebook: repo,
+                vaultId: _vaultId!,
+                track: _trackEditorImage,
+                alt: '',
+                sensitive: _inHidden,
               );
+              if (source != null) return source.image;
+              return _trackEditorImage(siliqueImagePlaceholder());
             },
           );
     // The document viewport owns the image drop surface on every platform.

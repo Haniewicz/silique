@@ -20,13 +20,73 @@ class NativeImageClipboard
     'image/webp',
     'image/bmp',
   ];
+  static const _pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+
+  /// Desktop clipboards can also receive a PNG; Android integration is
+  /// read-only and never advertises an image write entry.
+  static bool get supportsImageWrite =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.windows);
 
   @override
   Future<LiveMarkdownClipboardSnapshot> read() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (kIsWeb) return const LiveMarkdownTextClipboard().read();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return snapshot(await channel.invokeMapMethod<String, dynamic>('read'));
+    }
+    if (!supportsImageWrite) return const LiveMarkdownTextClipboard().read();
+    Map<String, dynamic>? value;
+    try {
+      value = await channel.invokeMapMethod<String, dynamic>('read');
+    } on MissingPluginException {
+      value = null;
+    }
+    // Text-only clipboards keep the SDK fallback path, so a desktop build
+    // without a native image reader behaves exactly like before.
+    if (value == null || !_hasImage(value)) {
       return const LiveMarkdownTextClipboard().read();
     }
-    return snapshot(await channel.invokeMapMethod<String, dynamic>('read'));
+    return snapshot(value);
+  }
+
+  static bool _hasImage(Map<String, dynamic> value) {
+    final media = value['media'];
+    return (media is List && media.isNotEmpty) ||
+        value['hasUnsupportedMedia'] == true;
+  }
+
+  /// Writes a validated PNG through the native `writeImage` entry point.
+  ///
+  /// Only desktop targets implement it. Errors (including
+  /// [MissingPluginException] from a build without the native handler) are
+  /// propagated to the caller; image bytes are never logged or echoed.
+  Future<void> writeImage(
+    Uint8List bytes, {
+    String mimeType = 'image/png',
+  }) async {
+    if (mimeType != 'image/png' ||
+        bytes.isEmpty ||
+        bytes.length > maxBytes ||
+        !_startsPng(bytes)) {
+      throw const FormatException('Unsupported clipboard image');
+    }
+    if (!supportsImageWrite) {
+      throw UnsupportedError('Image clipboard write is not supported');
+    }
+    await channel.invokeMethod<void>('writeImage', {
+      'bytes': bytes,
+      'mimeType': 'image/png',
+    });
+  }
+
+  static bool _startsPng(Uint8List bytes) {
+    if (bytes.length < _pngSignature.length) return false;
+    for (var i = 0; i < _pngSignature.length; i++) {
+      if (bytes[i] != _pngSignature[i]) return false;
+    }
+    return true;
   }
 
   @override
