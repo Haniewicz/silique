@@ -1,3 +1,80 @@
+# Silique 0.2.72+81 — release published
+
+2026-12-17, on the owner instruction ("Kolejna rzecz do poprawy. Menu akcji zaznaczonego
+tekstu, nie może zakrywać uchwytów zaznaczenia. Podczas poszerzania zaznaczenia za pomocą
+uchwytów, klawiatura nie powinna się sama pokazywać") and the follow-up confirmation of the
+full release scope, [Silique 0.2.72](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.72)
+was published: seven installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4
+packages) plus `SHA256SUMS.txt`; both signed update feeds point at build 81. Source code for
+every package: `0930fd207afcb16dcc33d4a583a92e4cc4d86e00` (`main`, 0.2.72+81). Scope and notes: [0.2.72](0.2.72.md).
+
+Scope: the selection action menu now reserves Material's 22 px selection-handle height plus
+the existing 8 px gap when it is placed below the selection (30 px); above the selection the
+8 px gap is unchanged, and the card still never crosses the selected text (the editor's
+edge-scroll handles and the dialog fields both paint a 22 px visual handle below the
+anchor). The keyboard stays quiet while the selection is being adjusted: the toolbar no
+longer restores the keyboard from `dispose()` (Flutter removes the toolbar when a handle drag
+shows the magnifier), and because `EditableText._handleSelectionChanged` itself calls
+`requestKeyboard()` for `SelectionChangedCause.drag` (sending `TextInput.show`), a selection
+keyboard guard armed while the keyboard is hidden counter-hides it after that show and
+disarms when the selection collapses or the field loses focus, so a normal tap can open the
+keyboard again. Other menus, protocol, encryption, sync, revision format, server and desktop
+update channels are unchanged. `versionCode` is 81.
+
+Orchestration: mode 2 (worker + independent reviewer, both `deepseek-official/deepseek-v4-pro`,
+off-peak). The worker implemented the 30 px clearance, removed the auto-show from `dispose()`
+and wrote the synthetic and real-phone tests. The worker's own check showed that Flutter's
+`requestKeyboard()` still sends `TextInput.show` when a drag changes the selection; the Lead
+added `_SelectionKeyboardGuard` and extended the real-phone test (framework show followed by
+the guard's hide leaves the keyboard hidden; a tap that collapses the selection lets the
+keyboard back in). Reviewer: APPROVE. The first round returned APPROVE WITH FIXES (one MAJOR: do not
+discover the field through `FocusManager.primaryFocus`; pass the `EditableTextState`
+explicitly) and the Lead delivered it in `7dd0043`: the vendored
+`MarkdownSelectionToolbarBuilder` and `siliqueSelectionToolbar` gained an optional
+`editable` argument, `markdownPasteContextMenu` and `siliqueTextContextMenu` pass it, and the
+guard arms on that field directly; the test no longer requires the framework to call
+`requestKeyboard`, and the collapsing tap point is derived from the field and menu rects. The
+second review returned APPROVE with two minor notes: the optional named parameter on the
+vendored builder type is source-breaking for a hypothetical external 3-argument implementation
+(the repository has none), and the collapsing-tap test could also assert the point lies in
+the field (it does).
+
+Runs: macOS/Android `50113711807`, Windows `50113719893`, Linux GTK4 `50113725865`, Android
+Play AAB `50113731966`, signed preparation `50124923419`, publication `50125488915` — all
+`success` (release repository workflows at `4de5894`, including the `subosito/flutter-action`
+v2.24.0 pin for the Windows runner without `unzip`). The first preparation dispatch
+(`50121745687`) never started: GitHub cancelled it after fifteen minutes in the macOS runner
+queue; the same prepare was dispatched again as `50124923419`. Candidate draft `candidate-0.2.72-81`
+carried the seven installers; `collect` verified provenance and Linux sums.
+
+Evidence: `silique preflight 0930fd2` → `PREFLIGHT OK` (`+1404 ~46`, analyze clean). New/updated
+tests: `selection_toolbar_selection_visibility_test.dart` (8 px above / 30 px below, no
+`TextInput.show` on unmount), `mobile_selection_menu_visibility_test.dart` (real phone at
+390×844: long-press selection, keyboard hidden, handle drag — no show from the toolbar
+unmount, the keyboard tracker stays hidden after the drag updates while the guard counteracts
+the framework's request, toolbar returns, selection extended; tapping above the menu collapses
+the selection and allows the keyboard again). The Lead's probe confirmed the channel order
+`TextInput.show` → `TextInput.hide` on a drag update. All eight published assets were
+downloaded and verified against `SHA256SUMS.txt` (7/7 `OK`); the APK is versionCode 81 /
+versionName 0.2.72 and verifies with `d6d285cb…18ea9b`; `latest.json` schema 1 with
+`version 0.2.72` / `build 81` / seven platforms and a signature the shipped
+`tool/check_update_feed.dart` accepted; `appcast.xml` advertises 81 / 0.2.72; an anonymous DMG
+download answers `200`. Google Play: AAB (run `50113731966`, sha256 `cf32f4cce340398bed47114a95f091ae6733dbf3adea7b5404217b559ac3ba31`, upload cert
+`fa1b2470…505e`) uploaded to **Closed testing (`alpha`)** as release `0.2.72`, versionCode 81,
+`completed`; read-back shows `alpha: 81 completed`, the bundle list contains 81 with the same
+SHA-256, `internal` remains 79. `edits.testers` exposes only Google Groups, so the tester
+e-mail list stays in the Play Console.
+
+Known limitations: the drag/keyboard behaviour was verified by widget tests and the mocked
+text-input channel, not on a physical Android phone; the guard is armed on the explicit
+`EditableTextState` passed in by both toolbar builders and acts only while a non-collapsed
+selection is active with the keyboard hidden — the framework's `show` is followed by the
+guard's `hide`, so a brief IME flicker on real hardware cannot be excluded from this
+environment; other popup menus; 46
+environment-dependent tests skipped; macOS still installs manually from the self-signed DMG.
+
+---
+
 # Silique 0.2.71+80 — release published
 
 2026-12-17, on the owner instruction ("Napraw to, wydaj nową wersję i wypuść wydanie do testów zamkniętych google play"), [Silique 0.2.71](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.71) was published: seven installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4 packages) plus `SHA256SUMS.txt`; both signed update feeds point at build 80. Source code for every package: `b6412abf6f6dfd911a4d218db21dabea152b8a70` (`main`, 0.2.71+80). Scope and notes: [0.2.71](0.2.71.md).
