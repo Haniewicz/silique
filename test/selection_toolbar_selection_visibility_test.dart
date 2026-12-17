@@ -64,8 +64,10 @@ List<MethodCall> _mockTextInputChannel(WidgetTester tester) {
 }
 
 /// Asserts the card is entirely above [selectionTop] or entirely below
-/// [selectionBottom] with the production 8px clearance, i.e. zero intersection
-/// with the selection's vertical interval.
+/// [selectionBottom] with the production clearances — 8px above (no handles
+/// there) and 30px below (Material's 22px handle below the bottom anchor plus
+/// the 8px gap) — i.e. zero intersection with the selection's vertical
+/// interval, including its handles.
 void _expectNoOverlap(
   Rect card,
   double selectionTop,
@@ -91,8 +93,10 @@ void _expectNoOverlap(
   } else {
     expect(
       card.top,
-      greaterThanOrEqualTo(selectionBottom + 8),
-      reason: '$context expected 8px clearance below the selection bottom',
+      greaterThanOrEqualTo(selectionBottom + 30),
+      reason:
+          '$context expected 30px clearance below the selection bottom '
+          '(22px handle + 8px gap)',
     );
   }
 }
@@ -145,8 +149,9 @@ void main() {
       final insets = ValueNotifier(const EdgeInsets.only(bottom: 300.0));
       final calls = _mockTextInputChannel(tester);
       // Visible bottom = 891 - 300 - 8 = 583. Selection 250..280 leaves 234px
-      // above and 295px below, both under the full card height, so the card
-      // cannot fit without covering the selection.
+      // above (8px gap) and 273px below (30px handle clearance), both under the
+      // full card height, so the card cannot fit without covering the selection
+      // or its handles.
       const anchors = TextSelectionToolbarAnchors(
         primaryAnchor: Offset(150, 250),
         secondaryAnchor: Offset(150, 280),
@@ -180,8 +185,8 @@ void main() {
   );
 
   testWidgets(
-    '(iii) unmounting after hiding the keyboard calls TextInput.show; when no '
-    'hide was needed the channel is untouched',
+    '(iii) unmounting after hiding the keyboard does NOT call TextInput.show; '
+    'the keyboard stays hidden while the selection menu lives',
     (tester) async {
       const viewportHeight = 891.0;
       const viewportWidth = 600.0;
@@ -210,13 +215,15 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Close the menu: the toolbar is unmounted and must restore the keyboard.
+      // Close the menu: the toolbar is unmounted. It must NOT restore the
+      // keyboard — during a handle drag Flutter unmounts the toolbar too, and
+      // an automatic show there pops the keyboard back up mid-drag.
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(
         calls.where((c) => c.method == 'TextInput.show'),
-        isNotEmpty,
-        reason: 'TextInput.show must restore the keyboard we hid ourselves',
+        isEmpty,
+        reason: 'unmount must never auto-restore the keyboard',
       );
     },
     variant: TargetPlatformVariant({TargetPlatform.android}),
@@ -368,8 +375,8 @@ void main() {
       const viewportHeight = 800.0;
       const viewportWidth = 600.0;
       final items = _mockItems();
-      // A top-of-screen selection leaves 84px above (less than the ~366px card)
-      // and 654px below, so the card must go below the text.
+      // A top-of-screen selection leaves 84px above (8px gap) and 632px below
+      // (30px handle clearance), so the card must go below the text.
       const anchors = TextSelectionToolbarAnchors(
         primaryAnchor: Offset(150, 100),
         secondaryAnchor: Offset(150, 130),
@@ -386,8 +393,10 @@ void main() {
       final card = tester.getRect(find.byType(SiliqueMenuSurface));
       expect(
         card.top,
-        greaterThanOrEqualTo(130.0 + 7.5),
-        reason: 'card $card must sit below the selection 100..130',
+        greaterThanOrEqualTo(130.0 + 30 - 0.5),
+        reason:
+            'card $card must sit 30px below the selection 100..130 '
+            '(clearing the 22px handle)',
       );
       expect(
         card.bottom,

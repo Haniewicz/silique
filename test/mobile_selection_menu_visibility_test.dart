@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:silique/ui/menus.dart';
 
@@ -148,6 +149,177 @@ void main() {
       );
       expect(card.top, greaterThanOrEqualTo(margin));
       expect(card.bottom, lessThanOrEqualTo(viewportHeight - margin));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'android: dragging a selection handle does not resurrect the keyboard the '
+    'toolbar hid, and the card clears the handle below the selection',
+    (tester) async {
+      // Match the phone metrics in real logical pixels so `FakeViewPadding`
+      // (320) and `MediaQuery.size` (390x844) are what the owner saw; the
+      // default test DPR (3.0) would silently scale both down.
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      const keyboardHeight = 320.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboardHeight);
+      addTearDown(tester.view.reset);
+      await openPhone(tester, long: true);
+
+      final calls = <MethodCall>[];
+      var keyboardVisible = false;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.textInput,
+        (MethodCall call) async {
+          calls.add(call);
+          if (call.method == 'TextInput.show') {
+            keyboardVisible = true;
+          } else if (call.method == 'TextInput.hide') {
+            keyboardVisible = false;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.textInput,
+          null,
+        );
+      });
+
+      final field = find.byKey(const ValueKey('livemd-document-field'));
+      expect(field, findsOneWidget);
+
+      // Long-press selects a word and opens the toolbar. The selection near the
+      // keyboard leaves the card no room, so it must ask to hide the keyboard.
+      final (selectionTop, selectionBottom) = await selectWord(
+        tester,
+        field: field,
+      );
+      expect(
+        calls.where((c) => c.method == 'TextInput.hide'),
+        isNotEmpty,
+        reason: 'the toolbar must hide the keyboard when it has no room',
+      );
+
+      // Drop earlier channel chatter (focus/insets) so the assertions below only
+      // see what happens after the keyboard has closed.
+      calls.clear();
+      keyboardVisible = false;
+
+      // Simulate the keyboard actually closing.
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byType(SiliqueSelectionToolbar),
+        findsOneWidget,
+        reason: 'the toolbar must survive the keyboard closing',
+      );
+      final card = tester.getRect(find.byType(SiliqueMenuSurface));
+      // When the card sits below the selection it must clear the 22px handle.
+      if (card.top >= selectionBottom) {
+        expect(
+          card.top,
+          greaterThanOrEqualTo(selectionBottom + 30 - 0.5),
+          reason:
+              'card $card must clear the 22px handle below the selection '
+              '$selectionTop..$selectionBottom',
+        );
+      }
+
+      final state = tester.state<EditableTextState>(
+        find.descendant(of: field, matching: find.byType(EditableText)).first,
+      );
+      final selection = state.textEditingValue.selection;
+      final endpoints = state.renderEditable.getEndpointsForSelection(
+        selection,
+      );
+      final handle =
+          state.renderEditable.localToGlobal(endpoints.first.point) +
+          const Offset(-1, 1);
+      final beforeSelection = state.textEditingValue.selection;
+
+      final drag = await tester.startGesture(handle);
+      await tester.pump();
+      await drag.moveBy(const Offset(0, -40));
+      await tester.pump();
+
+      // The first move starts the handle drag: Flutter's magnifier hides the
+      // toolbar (`SelectionOverlay.showMagnifier` -> `hideToolbar` -> dispose).
+      // The fix must not send a `TextInput.show` from that dispose — that is
+      // exactly the reported "keyboard comes back" bug.
+      expect(
+        find.byType(SiliqueSelectionToolbar),
+        findsNothing,
+        reason: 'the toolbar must disappear while a handle is dragged',
+      );
+      expect(
+        calls.where((c) => c.method == 'TextInput.show'),
+        isEmpty,
+        reason:
+            'unmounting the toolbar during a handle drag must not '
+            'resurrect the keyboard',
+      );
+      expect(keyboardVisible, isFalse);
+
+      // The second move actually changes the selection. Flutter's
+      // `EditableText._handleSelectionChanged` calls `requestKeyboard()` for
+      // `SelectionChangedCause.drag` and sends `TextInput.show`; the guard must
+      // hide the keyboard again so it is not left visible after the update.
+      await drag.moveBy(const Offset(0, -40));
+      await tester.pump();
+      expect(
+        calls.where((c) => c.method == 'TextInput.show'),
+        isNotEmpty,
+        reason:
+            'setup: Flutter requests the keyboard on a drag selection change; '
+            'the guard must counteract it',
+      );
+      expect(
+        keyboardVisible,
+        isFalse,
+        reason:
+            'after the drag update the keyboard must be hidden again, not left '
+            'visible by the framework requestKeyboard',
+      );
+
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byType(SiliqueSelectionToolbar),
+        findsOneWidget,
+        reason: 'the toolbar must return after the handle is released',
+      );
+      expect(
+        state.textEditingValue.selection.start,
+        lessThan(beforeSelection.start),
+        reason: 'dragging the start handle up must extend the selection',
+      );
+      expect(keyboardVisible, isFalse);
+
+      // A normal tap that collapses the selection must still open the keyboard:
+      // the guard has to disarm itself, not suppress the keyboard forever.
+      final fieldRect = tester.getRect(field);
+      calls.clear();
+      await tester.tapAt(Offset(fieldRect.center.dx, fieldRect.top + 20));
+      await tester.pumpAndSettle();
+      expect(
+        state.textEditingValue.selection.isCollapsed,
+        isTrue,
+        reason: 'tapping above the menu must collapse the selection',
+      );
+      expect(
+        keyboardVisible,
+        isTrue,
+        reason:
+            'once the selection collapses the guard must disarm and a normal '
+            'tap may open the keyboard again',
+      );
+
+      await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );

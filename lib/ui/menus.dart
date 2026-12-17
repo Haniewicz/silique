@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../l10n/app_language.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:livemd_flutter/livemd_flutter.dart';
@@ -294,7 +296,16 @@ class SiliqueSelectionToolbar extends StatefulWidget {
   // Position the card directly with a custom layout delegate instead;
   // the constants mirror the Material toolbar's anchor padding.
   static const double _screenPadding = 8.0;
+
+  /// Clearance above the selection top: no handles live there, so the same
+  /// 8px gap Material reserves is enough.
   static const double _contentDistanceAbove = 8.0;
+
+  /// Clearance below the selection bottom. Material's selection handles
+  /// (`_kHandleSize = 22.0`) are anchored at the selection's bottom edge and
+  /// extend 22px below `anchorBelow`, so the card must clear that handle plus
+  /// the 8px gap to never cover them.
+  static const double _contentDistanceBelow = 22.0 + 8.0;
 
   /// Conservative lower bound on the full menu height (each [SiliqueMenuRow]
   /// has a 48px minHeight plus the 16px [SiliqueMenuSurface] padding), used
@@ -311,38 +322,111 @@ class SiliqueSelectionToolbar extends StatefulWidget {
       _SiliqueSelectionToolbarState();
 }
 
+/// Whether the platform shows a software keyboard that can reappear on
+/// selection changes.
+bool get _supportsSoftwareKeyboard => switch (defaultTargetPlatform) {
+  TargetPlatform.android ||
+  TargetPlatform.iOS ||
+  TargetPlatform.fuchsia => true,
+  _ => false,
+};
+
+/// Keeps the keyboard hidden while a non-collapsed selection is being adjusted.
+///
+/// Flutter's `EditableText._handleSelectionChanged` calls `requestKeyboard()`
+/// for every selection change, including `SelectionChangedCause.drag` from a
+/// selection handle, so the framework sends `TextInput.show` even when the
+/// selection toolbar hid the keyboard on purpose. While a selection is active
+/// with the keyboard hidden this guard counteracts those shows; it disarms
+/// itself when the selection collapses or the field loses focus, so a normal
+/// tap still opens the keyboard.
+class _SelectionKeyboardGuard {
+  static EditableTextState? _editable;
+
+  static void arm() {
+    if (!_supportsSoftwareKeyboard) {
+      return;
+    }
+    final focus = FocusManager.instance.primaryFocus;
+    final editable = focus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (editable == null || identical(editable, _editable)) {
+      return;
+    }
+    _disarm();
+    _editable = editable;
+    editable.widget.controller.addListener(_onValueChanged);
+    editable.widget.focusNode.addListener(_onFocusChanged);
+  }
+
+  static void _disarm() {
+    final editable = _editable;
+    _editable = null;
+    if (editable == null || !editable.mounted) {
+      return;
+    }
+    editable.widget.controller.removeListener(_onValueChanged);
+    editable.widget.focusNode.removeListener(_onFocusChanged);
+  }
+
+  static void _onValueChanged() {
+    final editable = _editable;
+    if (editable == null) {
+      return;
+    }
+    if (!editable.mounted || editable.widget.controller.selection.isCollapsed) {
+      _disarm();
+      return;
+    }
+    // The controller notifies before EditableText calls requestKeyboard()
+    // (which sends TextInput.show); defer the hide so it lands after it.
+    scheduleMicrotask(_hide);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _hide());
+  }
+
+  static void _hide() {
+    final editable = _editable;
+    if (editable == null) {
+      return;
+    }
+    if (!editable.mounted || editable.widget.controller.selection.isCollapsed) {
+      _disarm();
+      return;
+    }
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+  }
+
+  static void _onFocusChanged() {
+    final editable = _editable;
+    if (editable != null && !editable.widget.focusNode.hasFocus) {
+      _disarm();
+    }
+  }
+}
+
 class _SiliqueSelectionToolbarState extends State<SiliqueSelectionToolbar> {
   /// Whether hiding the software keyboard was requested. Held on the [State]
   /// (not rebuilt in-place) so it survives overlay rebuilds triggered by the
   /// viewInsets change and cannot re-hide in a loop.
   bool _keyboardHidden = false;
 
-  /// Whether the hide request actually reached the platform. Only then may the
-  /// toolbar restore the keyboard on dispose: an unmount before the scheduled
-  /// callback leaves the keyboard visible, so restoring would be our mistake.
-  bool _hideSent = false;
-
-  @override
-  void dispose() {
-    if (_hideSent) {
-      // Restore the keyboard only because we hid it ourselves. The platform
-      // channel may already be tearing down while the overlay is removed, so
-      // a rejected request must not surface as an unhandled async error.
-      SystemChannels.textInput.invokeMethod<void>('TextInput.show').ignore();
-    }
-    super.dispose();
-  }
-
+  /// Hiding the keyboard is deliberately one-way. When the user starts dragging
+  /// a selection handle, Flutter removes the toolbar (`SelectionOverlay
+  /// .showMagnifier` -> `hideToolbar`), which would run [dispose]; restoring
+  /// the keyboard there pops it back up mid-drag. So the toolbar never shows
+  /// the keyboard again — it stays hidden until the user taps back into the
+  /// field.
   void _scheduleHideKeyboard() {
     if (_keyboardHidden) {
       return;
     }
     _keyboardHidden = true;
+    _SelectionKeyboardGuard.arm();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _SelectionKeyboardGuard.arm();
       if (!mounted) {
         return;
       }
-      _hideSent = true;
       // A failed hide leaves the selection menu usable (the card simply keeps
       // the tighter side budget), so the error is deliberately swallowed.
       SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
@@ -358,7 +442,8 @@ class _SiliqueSelectionToolbarState extends State<SiliqueSelectionToolbar> {
     final viewportHeight = media.size.height;
 
     const double pad = SiliqueSelectionToolbar._screenPadding;
-    const double gap = SiliqueSelectionToolbar._contentDistanceAbove;
+    const double gapAbove = SiliqueSelectionToolbar._contentDistanceAbove;
+    const double gapBelow = SiliqueSelectionToolbar._contentDistanceBelow;
 
     // Visible vertical band the card may occupy; the keyboard (viewInsets)
     // carves area out of the bottom, and each edge is inset by the padding.
@@ -384,8 +469,18 @@ class _SiliqueSelectionToolbarState extends State<SiliqueSelectionToolbar> {
     final double effTop = selectionTop.clamp(visibleTop, visibleBottom);
     final double effBottom = selectionBottom.clamp(visibleTop, visibleBottom);
 
-    final double availableAbove = effTop - gap - visibleTop;
-    final double availableBelow = visibleBottom - effBottom - gap;
+    // A visible selection menu with the keyboard already hidden must keep it
+    // hidden while the handles are adjusted (the framework would show it again
+    // on every drag update). Arm the guard here as well as when we hide.
+    if (hasSelection && viewInsetsBottom == 0) {
+      _SelectionKeyboardGuard.arm();
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _SelectionKeyboardGuard.arm(),
+      );
+    }
+
+    final double availableAbove = effTop - gapAbove - visibleTop;
+    final double availableBelow = visibleBottom - effBottom - gapBelow;
 
     // Hide the keyboard only when it actually blocks useful room and only
     // once, so the hide -> inset-change -> rebuild cycle cannot loop.
@@ -428,7 +523,8 @@ class _SiliqueSelectionToolbarState extends State<SiliqueSelectionToolbar> {
         effBottom: effBottom,
         visibleTop: visibleTop,
         visibleBottom: visibleBottom,
-        gap: gap,
+        gapAbove: gapAbove,
+        gapBelow: gapBelow,
         placeAbove: placeAbove,
       ),
       child: ConstrainedBox(
@@ -480,7 +576,8 @@ class _VisibleAreaToolbarDelegate extends SingleChildLayoutDelegate {
     required this.effBottom,
     required this.visibleTop,
     required this.visibleBottom,
-    required this.gap,
+    required this.gapAbove,
+    required this.gapBelow,
     required this.placeAbove,
   });
 
@@ -489,7 +586,8 @@ class _VisibleAreaToolbarDelegate extends SingleChildLayoutDelegate {
   final double effBottom;
   final double visibleTop;
   final double visibleBottom;
-  final double gap;
+  final double gapAbove;
+  final double gapBelow;
   final bool placeAbove;
 
   @override
@@ -501,9 +599,9 @@ class _VisibleAreaToolbarDelegate extends SingleChildLayoutDelegate {
   Offset getPositionForChild(Size size, Size childSize) {
     final double y;
     if (placeAbove) {
-      y = effTop - gap - childSize.height;
+      y = effTop - gapAbove - childSize.height;
     } else {
-      y = effBottom + gap;
+      y = effBottom + gapBelow;
     }
 
     // Keep the card inside the visible band. For a text interval the child
@@ -535,7 +633,8 @@ class _VisibleAreaToolbarDelegate extends SingleChildLayoutDelegate {
         effBottom != oldDelegate.effBottom ||
         visibleTop != oldDelegate.visibleTop ||
         visibleBottom != oldDelegate.visibleBottom ||
-        gap != oldDelegate.gap ||
+        gapAbove != oldDelegate.gapAbove ||
+        gapBelow != oldDelegate.gapBelow ||
         placeAbove != oldDelegate.placeAbove;
   }
 }
