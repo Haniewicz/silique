@@ -22,6 +22,11 @@ typedef MarkdownInlineInteraction = void Function(MarkdownInlineNode node);
 typedef MarkdownTaskInteraction = void Function(MarkdownLineNode line);
 typedef MarkdownBlockInteraction = void Function(MarkdownBlock block);
 
+/// Receives an image destination, its Markdown alt text, and the pointer's
+/// global position when a rendered image is right-clicked (secondary tap).
+typedef MarkdownImageContextMenu =
+    void Function(String destination, String alt, Offset globalPosition);
+
 enum CalloutEditingField { title, body }
 
 typedef _CalloutInteractions = ({
@@ -267,6 +272,7 @@ class DocumentMarkdownEditingController extends TextEditingController {
   MarkdownStyleSheet? _markdownStyleSheet;
   double _contentWidth = 600;
   MarkdownInlineInteraction? _onInlineInteraction;
+  MarkdownImageContextMenu? _onImageContextMenu;
   MarkdownTaskInteraction? _onTaskInteraction;
   MarkdownTaskInteraction? _onTaskPointerDown;
   VoidCallback? _onTaskPointerUp;
@@ -303,6 +309,7 @@ class DocumentMarkdownEditingController extends TextEditingController {
     required MarkdownStyleSheet markdownStyleSheet,
     required double contentWidth,
     MarkdownInlineInteraction? onInlineInteraction,
+    MarkdownImageContextMenu? onImageContextMenu,
     MarkdownTaskInteraction? onTaskInteraction,
     MarkdownTaskInteraction? onTaskPointerDown,
     VoidCallback? onTaskPointerUp,
@@ -332,6 +339,7 @@ class DocumentMarkdownEditingController extends TextEditingController {
     _markdownStyleSheet = markdownStyleSheet;
     _contentWidth = contentWidth;
     _onInlineInteraction = onInlineInteraction;
+    _onImageContextMenu = onImageContextMenu;
     _onTaskInteraction = onTaskInteraction;
     _onTaskPointerDown = onTaskPointerDown;
     _onTaskPointerUp = onTaskPointerUp;
@@ -375,6 +383,7 @@ class DocumentMarkdownEditingController extends TextEditingController {
       markdownStyleSheet: _markdownStyleSheet,
       contentWidth: _contentWidth,
       onInlineInteraction: _onInlineInteraction,
+      onImageContextMenu: _onImageContextMenu,
       onTaskInteraction: _onTaskInteraction,
       onTaskPointerDown: _onTaskPointerDown,
       onTaskPointerUp: _onTaskPointerUp,
@@ -480,6 +489,7 @@ class _DocumentProjectionBuilder {
     required this.markdownStyleSheet,
     required this.contentWidth,
     required this.onInlineInteraction,
+    required this.onImageContextMenu,
     required this.onTaskInteraction,
     required this.onTaskPointerDown,
     required this.onTaskPointerUp,
@@ -517,6 +527,7 @@ class _DocumentProjectionBuilder {
   final MarkdownStyleSheet? markdownStyleSheet;
   final double contentWidth;
   final MarkdownInlineInteraction? onInlineInteraction;
+  final MarkdownImageContextMenu? onImageContextMenu;
   final MarkdownTaskInteraction? onTaskInteraction;
   final MarkdownTaskInteraction? onTaskPointerDown;
   final VoidCallback? onTaskPointerUp;
@@ -547,6 +558,7 @@ class _DocumentProjectionBuilder {
     markdownStyleSheet: markdownStyleSheet,
     contentWidth: contentWidth,
     onInlineInteraction: onInlineInteraction,
+    onImageContextMenu: onImageContextMenu,
     imageResolver: imageResolver,
     mediaTypeResolver: mediaTypeResolver,
     spans: _result,
@@ -1264,6 +1276,13 @@ class _DocumentProjectionBuilder {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => onInlineInteraction?.call(node),
+              onSecondaryTapDown: slotKind != 'image'
+                  ? null
+                  : (details) => onImageContextMenu?.call(
+                      destination,
+                      alt,
+                      details.globalPosition,
+                    ),
               child: SizedBox(
                 width: slotWidth,
                 height: slotHeight,
@@ -1524,6 +1543,7 @@ class _InlineProjectionCore {
     required this.markdownStyleSheet,
     required this.contentWidth,
     required this.onInlineInteraction,
+    this.onImageContextMenu,
     required this.imageResolver,
     this.mediaTypeResolver,
     required this.spans,
@@ -1546,6 +1566,7 @@ class _InlineProjectionCore {
   final MarkdownStyleSheet? markdownStyleSheet;
   final double contentWidth;
   final MarkdownInlineInteraction? onInlineInteraction;
+  final MarkdownImageContextMenu? onImageContextMenu;
   final LiveMarkdownImageResolver imageResolver;
   final LiveMarkdownMediaTypeResolver? mediaTypeResolver;
   final List<InlineSpan> spans;
@@ -2075,6 +2096,13 @@ class _InlineProjectionCore {
               key: ValueKey('$kind-${globalNode.fullRange.start}'),
               behavior: HitTestBehavior.opaque,
               onTap: () => onInlineInteraction?.call(globalNode),
+              onSecondaryTapDown: kind != 'image'
+                  ? null
+                  : (details) => onImageContextMenu?.call(
+                      destination,
+                      alt,
+                      details.globalPosition,
+                    ),
               child: media,
             ),
           ),

@@ -45,6 +45,13 @@ typedef LiveMarkdownWikiLinkTap = void Function(String target, String? alias);
 /// Receives an image destination and its Markdown alt text.
 typedef LiveMarkdownImageTap = void Function(String destination, String alt);
 
+/// Receives an image destination, its Markdown alt text, and the pointer's
+/// global position when a rendered image is right-clicked (secondary tap).
+/// The editor does not change the selection or caret for this gesture; open a
+/// context menu from the callback and act on the chosen entry.
+typedef LiveMarkdownImageContextMenu =
+    void Function(String destination, String alt, Offset globalPosition);
+
 /// Receives a video destination and its Markdown alt text.
 typedef LiveMarkdownVideoTap = void Function(String destination, String alt);
 
@@ -83,6 +90,7 @@ class LiveMarkdownEditor extends StatefulWidget {
     this.onLinkTap,
     this.onWikiLinkTap,
     this.onImageTap,
+    this.onImageContextMenu,
     this.onVideoTap,
     this.onAudioTap,
     this.onTaskToggle,
@@ -158,6 +166,12 @@ class LiveMarkdownEditor extends StatefulWidget {
 
   /// Invoked when a rendered picture is clicked, before any caret placement.
   final LiveMarkdownImageTap? onImageTap;
+
+  /// Invoked when a rendered picture receives a secondary (right) click,
+  /// with the pointer's global position for anchoring a context menu. The
+  /// selection and caret are left untouched. Video and audio embeds never
+  /// invoke it.
+  final LiveMarkdownImageContextMenu? onImageContextMenu;
 
   /// Invoked when a rendered video embed is clicked, before any caret
   /// placement.
@@ -1637,6 +1651,7 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
               markdownStyleSheet: styleSheet,
               contentWidth: constraints.maxWidth,
               onInlineInteraction: _handleInlineInteraction,
+              onImageContextMenu: widget.onImageContextMenu,
               onTaskInteraction: _handleTaskInteraction,
               onTaskPointerDown: _beginTaskPointer,
               onTaskPointerUp: _endTaskPointer,
