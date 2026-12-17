@@ -378,12 +378,31 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
   }
 
   void _measureCodeBackgrounds() {
+    // Reuse the projection's cached complex blocks instead of parsing the
+    // document again on every frame; most notes have no code fence at all.
+    final blocks = _textController.complexBlocks;
+    var hasCodeFence = false;
+    for (final block in blocks) {
+      if (block.type == MarkdownBlockType.codeFence &&
+          block.sourceEnd > block.sourceStart) {
+        hasCodeFence = true;
+        break;
+      }
+    }
+    if (!hasCodeFence) {
+      if (_codeBackgrounds.isNotEmpty) {
+        setState(() {
+          _codeBackgrounds = const [];
+          _codeBackgroundScrollOffset = 0;
+        });
+      }
+      return;
+    }
     final stackObject = _editorStackKey.currentContext?.findRenderObject();
     if (stackObject is! RenderBox || !stackObject.hasSize) return;
     final documentEditable = _documentRenderEditable();
     if (documentEditable == null || !documentEditable.hasSize) return;
     final next = <({int start, Rect rect})>[];
-    final blocks = _textController.blockParser.parse(_textController.text);
     for (final block in blocks) {
       if (block.type != MarkdownBlockType.codeFence ||
           block.sourceEnd <= block.sourceStart) {
@@ -624,6 +643,9 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
     if (_snappingCaret || !_focusNode.hasPrimaryFocus) return;
     final selection = _textController.selection;
     if (!selection.isCollapsed) return;
+    // Image ranges are rare; avoid walking every line and inline node on each
+    // keystroke for the common case of a note without any image.
+    if (!_textController.text.contains('![')) return;
     final offset = selection.extentOffset;
     final images = _textController.syntaxTree.lines
         .expand((line) => _imageRanges(line.inlines))
@@ -879,7 +901,9 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
   }
 
   void _handleDocumentChanged() {
-    _scheduleCaretVisibility();
+    // Caret reveal for a changed value is scheduled by
+    // `_handleLocalEditingValue` when the value is applied below; annotations-
+    // only notifications bring nothing new to reveal.
     final annotations = widget.controller.annotations;
     if (!identical(annotations, _lastAnnotations)) {
       _lastAnnotations = annotations;
@@ -1069,7 +1093,15 @@ class _LiveMarkdownEditorState extends State<LiveMarkdownEditor>
     final value = editingValue ?? _textController.value;
     final selection = value.selection;
     if (!selection.isValid) return false;
-    return _textController.blockParser.parse(value.text).any((block) {
+    // A fence needs three backticks or tildes; skip the block scan for the
+    // common note that has none (this runs on every hardware key press).
+    if (!value.text.contains('```') && !value.text.contains('~~~')) {
+      return false;
+    }
+    final blocks = value.text == _textController.text
+        ? _textController.complexBlocks
+        : _textController.blockParser.parse(value.text);
+    return blocks.any((block) {
       if (block.type != MarkdownBlockType.codeFence) return false;
       if (selection.isCollapsed) {
         return selection.extentOffset > block.sourceStart &&

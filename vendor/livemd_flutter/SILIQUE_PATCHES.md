@@ -124,3 +124,55 @@ Regression coverage: `test/code_block_indent_test.dart` (indent geometry per
 line, paragraph layout unchanged, source unchanged) and the updated
 `test/code_block_formatting_test.dart` (panel geometry with lead placeholders,
 `RobotoMono` inline code family).
+
+## Editor focus, quote bar, caret and performance (0.2.73)
+
+- Task checkbox toggles no longer steal focus or scroll the document. The
+  toggle keeps the existing selection and requests focus only when the field
+  already had it; the post-frame caret reveal is suppressed for the toggle and
+  any reveal queued by pointer-down selection noise is invalidated. Explicit
+  caret movement and programmatic selection changes still reveal as before.
+- Draw blockquote rules instead of the U+258F glyph. Inter and RobotoMono do
+  not contain that character, so on Linux it came from a system fallback with
+  uncontrolled metrics. The `>` source character is now replaced by a
+  `WidgetSpan` (`quote-bar-<lineStart>`) painting a 2.5px rule in
+  `quoteColor`, as tall as the body line and exactly as wide as the `>` glyph.
+  The `WidgetSpan` auto-scaling is accounted for (the bar is sized in unscaled
+  units; the framework scales it once), so line heights are unchanged at any
+  text scale, adjacent quote lines touch, revealing the source `>` keeps the
+  content at the same x position, and offsets/caret/selection stay 1:1.
+- Align the native caret to the rendered glyph in the layout phase. A
+  `RenderProxyBox` around the field (`_CaretAligningBox`) listens to the
+  document controller, forces the editable's pending layout, and applies the
+  existing glyph alignment to `RenderEditable.cursorOffset` before paint, so
+  the first painted frame after typing or a selection-only change is already
+  aligned. The widget skips its first layout (route transforms above it have
+  no size yet) and the post-frame alignment remains as a safety net. The
+  correction now measures from the natural caret so a stale offset from the
+  previous row cannot trip the soft-wrap guard, and only writes the offset
+  when the target changes.
+- Performance: cache the filtered complex-block list per text value
+  (`complexBlocks`) so the projection, caret height and code-background
+  measurement share one block parse per edit; skip code-background measuring
+  entirely when the document has no code fence; reuse the cached list in
+  `_measureCodeBackgrounds` and `_selectionInsideCodeFence` (which also
+  short-circuits when the text has no ```/~~~ run, avoiding a parse per
+  hardware key press); skip the image-range scan when the text contains no
+  `![`; and stop re-scheduling caret reveal from `_handleDocumentChanged`
+  (the local editing handler already schedules it).
+- Expose `LiveMarkdownEditor.onImageContextMenu(destination, alt,
+  globalPosition)` (`LiveMarkdownImageContextMenu`) as
+  `onSecondaryTapDown` on rendered image placeholders, both the standalone
+  media slot and inline media. Right-clicking an image reports its destination,
+  alt text and global pointer position without changing the selection or
+  caret; left click still invokes `onImageTap`; video/audio embeds never invoke
+  the image context-menu callback. Hosts open their own menu from the callback.
+
+Regression coverage: `test/editor_task_toggle_scroll_test.dart`,
+`test/editor_blockquote_bar_test.dart`,
+`test/editor_caret_alignment_test.dart` (real Inter/RobotoMono),
+`test/editor_image_context_menu_test.dart`,
+`test/editor_block_cache_test.dart`, plus the existing editor suites
+(`editor_rendering`, `editor_mobile_markdown`, `editor_input`, `typing_focus`,
+`typing_growth_regression`, `selection_caret_scroll`, projection/selection
+geometry, link wrap, column width and code block tests).

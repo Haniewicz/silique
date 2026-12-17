@@ -259,6 +259,8 @@ class DocumentMarkdownEditingController extends TextEditingController {
     // TextEditingController.dispose does not release its retained value.
     clear();
     _tree = null;
+    _complexBlocksCache = null;
+    _complexBlocksSource = null;
     _annotations = const [];
     super.dispose();
   }
@@ -403,8 +405,20 @@ class DocumentMarkdownEditingController extends TextEditingController {
     return TextSpan(style: base, children: builder.build());
   }
 
+  /// Complex blocks for the current source, cached per text value.
+  ///
+  /// The projection, the caret height and the editor's code-background
+  /// measurement all need the same filtered list; without the cache each
+  /// keystroke reparsed the whole document several times.
+  List<MarkdownBlock> get complexBlocks => _complexBlocks();
+
+  List<MarkdownBlock>? _complexBlocksCache;
+  String? _complexBlocksSource;
+
   List<MarkdownBlock> _complexBlocks() {
-    return blockParser
+    final cached = _complexBlocksCache;
+    if (cached != null && _complexBlocksSource == text) return cached;
+    final blocks = blockParser
         .parse(text)
         .where((block) {
           return block.type == MarkdownBlockType.codeFence ||
@@ -413,6 +427,8 @@ class DocumentMarkdownEditingController extends TextEditingController {
               block.type == MarkdownBlockType.thematicBreak;
         })
         .toList(growable: false);
+    _complexBlocksSource = text;
+    return _complexBlocksCache = blocks;
   }
 
   /// The natural glyph height at [offset] (ascent plus descent, without the

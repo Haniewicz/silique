@@ -57,7 +57,7 @@ Future<LiveMarkdownController> mountEditor(
   return controller;
 }
 
-RenderEditable documentRender(WidgetTester tester) =>
+RenderEditable _documentRender(WidgetTester tester) =>
     tester.state<EditableTextState>(find.byType(EditableText)).renderEditable;
 
 class _CaretFrame {
@@ -71,7 +71,7 @@ class _CaretFrame {
       glyph.center.dy - (caret.center.dy - cursorOffset.dy);
 }
 
-_CaretFrame measureCaret(RenderEditable render, int offset) {
+_CaretFrame _measureCaret(RenderEditable render, int offset) {
   final selection = TextSelection(baseOffset: offset, extentOffset: offset + 1);
   final boxes = render.getBoxesForSelection(selection);
   expect(boxes, isNotEmpty, reason: 'glyph box at $offset');
@@ -82,7 +82,7 @@ _CaretFrame measureCaret(RenderEditable render, int offset) {
   );
 }
 
-void expectAligned(_CaretFrame frame, {required String reason}) {
+void _expectAligned(_CaretFrame frame, {required String reason}) {
   final expected = frame.expectedShift;
   if (expected.abs() > frame.caret.height * 0.75) {
     // Soft-wrap guard: keep the natural caret instead of jumping a row.
@@ -113,11 +113,11 @@ void main() {
       await tester.showKeyboard(find.byType(EditableText));
       controller.setSelection(const TextSelection.collapsed(offset: 7));
       await tester.pumpAndSettle();
-      final render = documentRender(tester);
+      final render = _documentRender(tester);
 
       _CaretFrame? frame;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        frame = measureCaret(render, 8);
+        frame = _measureCaret(render, 8);
       });
       tester.testTextInput.updateEditingValue(
         const TextEditingValue(
@@ -157,11 +157,11 @@ void main() {
       await tester.showKeyboard(find.byType(EditableText));
       controller.setSelection(const TextSelection.collapsed(offset: 3));
       await tester.pumpAndSettle();
-      final render = documentRender(tester);
+      final render = _documentRender(tester);
 
       _CaretFrame? frame;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        frame = measureCaret(render, 7);
+        frame = _measureCaret(render, 7);
       });
       controller.setSelection(const TextSelection.collapsed(offset: 7));
       await tester.pump();
@@ -196,7 +196,7 @@ void main() {
           'Tail paragraph.\n';
       final controller = await mountEditor(tester, text, caret: 3);
       await tester.showKeyboard(find.byType(EditableText));
-      final render = documentRender(tester);
+      final render = _documentRender(tester);
 
       final longStart = text.indexOf(longLine);
       final offsets = <int>{
@@ -220,12 +220,12 @@ void main() {
         if (offset == cursor) continue;
         _CaretFrame? frame;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          frame = measureCaret(render, offset);
+          frame = _measureCaret(render, offset);
         });
         controller.setSelection(TextSelection.collapsed(offset: offset));
         await tester.pump();
         expect(frame, isNotNull, reason: 'observer at $offset');
-        expectAligned(frame!, reason: 'offset $offset');
+        _expectAligned(frame!, reason: 'offset $offset');
         cursor = offset;
       }
       expect(tester.takeException(), isNull);
@@ -240,7 +240,7 @@ void main() {
       const text = '# Heading\n\nBody paragraph text here.\n\nTail.\n';
       final controller = await mountEditor(tester, text, caret: 3);
       await tester.showKeyboard(find.byType(EditableText));
-      final render = documentRender(tester);
+      final render = _documentRender(tester);
       final blankLine = text.indexOf('\n\n') + 1;
 
       // Caret on an empty line: there is no glyph to align to, so the natural
@@ -262,7 +262,7 @@ void main() {
       final headingExtent = text.indexOf('Heading') + 3;
       _CaretFrame? frame;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        frame = measureCaret(render, headingExtent);
+        frame = _measureCaret(render, headingExtent);
       });
       controller.setSelection(
         TextSelection(baseOffset: 3, extentOffset: headingExtent),
