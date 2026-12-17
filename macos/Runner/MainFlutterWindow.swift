@@ -22,6 +22,152 @@ enum SiliqueLanguage {
 }
 // END native language helper
 
+// BEGIN native image clipboard helper
+/// Native image clipboard (`silique.notes/clipboard`).
+///
+/// `read` is only called by an explicit paste and `writeImage` only by an
+/// explicit image copy. Nothing here reads the pasteboard in the background,
+/// writes image data to disk, or logs image content.
+enum SiliqueImageClipboard {
+  static let maxBytes = 10 * 1024 * 1024
+  static let maxPixels = 16 * 1024 * 1024
+  private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+  private struct PngInfo {
+    let width: Int
+    let height: Int
+  }
+
+  /// Validates the PNG signature and first (IHDR) chunk.
+  private static func pngInfo(_ data: Data) -> PngInfo? {
+    let bytes = [UInt8](data.prefix(24))
+    guard bytes.count == 24, Array(bytes.prefix(8)) == pngSignature else { return nil }
+    // The first chunk must be the 13-byte IHDR chunk.
+    guard bytes[8] == 0, bytes[9] == 0, bytes[10] == 0, bytes[11] == 13,
+      bytes[12] == 0x49, bytes[13] == 0x48, bytes[14] == 0x44, bytes[15] == 0x52
+    else { return nil }
+    func bigEndian(_ offset: Int) -> Int {
+      (Int(bytes[offset]) << 24) | (Int(bytes[offset + 1]) << 16)
+        | (Int(bytes[offset + 2]) << 8) | Int(bytes[offset + 3])
+    }
+    let width = bigEndian(16)
+    let height = bigEndian(20)
+    guard width > 0, height > 0 else { return nil }
+    return PngInfo(width: width, height: height)
+  }
+
+  private static func pixelsAllowed(_ width: Int, _ height: Int) -> Bool {
+    width > 0 && height > 0 && width <= maxPixels && height <= maxPixels
+      && width * height <= maxPixels
+  }
+
+  private static func pngWithinLimits(_ data: Data) -> Data? {
+    guard data.count > 0, data.count <= maxBytes, let info = pngInfo(data),
+      pixelsAllowed(info.width, info.height)
+    else { return nil }
+    return data
+  }
+
+  /// Converts PNG/TIFF bytes held by NSBitmapImageRep into a bounded PNG.
+  private static func pngFromBitmap(_ data: Data) -> Data? {
+    guard let bitmap = NSBitmapImageRep(data: data),
+      pixelsAllowed(bitmap.pixelsWide, bitmap.pixelsHigh),
+      let png = bitmap.representation(using: .png, properties: [:])
+    else { return nil }
+    return pngWithinLimits(png)
+  }
+
+  private static func pngFromImage(_ image: NSImage) -> Data? {
+    for representation in image.representations {
+      if representation.pixelsWide > 0, representation.pixelsHigh > 0,
+        !pixelsAllowed(representation.pixelsWide, representation.pixelsHigh)
+      {
+        return nil
+      }
+    }
+    guard let tiff = image.tiffRepresentation else { return nil }
+    return pngFromBitmap(tiff)
+  }
+
+  private static func hasImageType(_ pasteboard: NSPasteboard) -> Bool {
+    let imageTypes = Set(NSImage.imageTypes)
+    return (pasteboard.types ?? []).contains { imageTypes.contains($0.rawValue) }
+  }
+
+  private static func mediaResult(_ png: Data) -> [String: Any] {
+    let item: [String: Any] = [
+      "bytes": FlutterStandardTypedData(bytes: png),
+      "mimeType": "image/png",
+    ]
+    return ["media": [item], "hasUnsupportedMedia": false]
+  }
+
+  private static func unsupportedResult() -> [String: Any] {
+    let media: [[String: Any]] = []
+    return ["media": media, "hasUnsupportedMedia": true]
+  }
+
+  /// Returns the `read` map: empty when there is no image, media on success, or
+  /// `hasUnsupportedMedia: true` when an image cannot be converted within limits.
+  static func read() -> [String: Any] {
+    let pasteboard = NSPasteboard.general
+    let pngData = pasteboard.data(forType: .png)
+    if let pngData = pngData, let png = pngWithinLimits(pngData) {
+      return mediaResult(png)
+    }
+    let tiffData = pasteboard.data(forType: .tiff)
+    if let tiffData = tiffData, let png = pngFromBitmap(tiffData) {
+      return mediaResult(png)
+    }
+    if let image = NSImage(pasteboard: pasteboard), let png = pngFromImage(image) {
+      return mediaResult(png)
+    }
+    if pngData != nil || tiffData != nil || hasImageType(pasteboard) {
+      return unsupportedResult()
+    }
+    // No image: Dart falls back to its own text clipboard read.
+    return [:]
+  }
+
+  /// Writes the PNG to the pasteboard. Returns an error code, or nil on success.
+  static func write(_ data: Data) -> String? {
+    guard data.count > 0 else { return "invalid_image" }
+    guard data.count <= maxBytes else { return "too_large" }
+    guard let info = pngInfo(data) else { return "invalid_image" }
+    guard pixelsAllowed(info.width, info.height) else { return "too_large" }
+    let pasteboard = NSPasteboard.general
+    _ = pasteboard.clearContents()
+    guard pasteboard.setData(data, forType: .png) else { return "clipboard_unavailable" }
+    // A second representation for applications that request TIFF instead of
+    // PNG. Best effort: the PNG representation above is the contract.
+    if let bitmap = NSBitmapImageRep(data: data),
+      pixelsAllowed(bitmap.pixelsWide, bitmap.pixelsHigh),
+      let tiff = bitmap.representation(using: .tiff, properties: [:])
+    {
+      _ = pasteboard.setData(tiff, forType: .tiff)
+    }
+    return nil
+  }
+
+  /// Localized message for a `write` error code.
+  static func errorMessage(_ code: String) -> String {
+    switch code {
+    case "too_large":
+      return SiliqueLanguage.text(
+        "The image is too large to copy (limit: 10 MiB and 16 megapixels).",
+        "Obraz jest za duży do skopiowania (limit: 10 MiB i 16 megapikseli).")
+    case "clipboard_unavailable":
+      return SiliqueLanguage.text(
+        "Could not write the image to the system clipboard.",
+        "Nie udało się zapisać obrazu do schowka systemowego.")
+    default:
+      return SiliqueLanguage.text(
+        "The image is not a valid PNG.", "Obraz nie jest prawidłowym plikiem PNG.")
+    }
+  }
+}
+// END native image clipboard helper
+
 class MainFlutterWindow: NSWindow {
   private var storageURLs: [URL] = []
   private var updater: SiliqueUpdater?
@@ -206,6 +352,52 @@ class MainFlutterWindow: NSWindow {
               details: nil))
           }
         }
+      }
+    }
+
+    let clipboardChannel = FlutterMethodChannel(
+      name: "silique.notes/clipboard", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    clipboardChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "read":
+        result(SiliqueImageClipboard.read())
+      case "writeImage":
+        guard let arguments = call.arguments as? [String: Any] else {
+          result(FlutterError(code: "invalid_arguments",
+            message: SiliqueLanguage.text(
+              "Expected PNG image bytes.", "Oczekiwano bajtów obrazu PNG."), details: nil))
+          return
+        }
+        guard let mimeType = arguments["mimeType"] as? String else {
+          result(FlutterError(code: "invalid_arguments",
+            message: SiliqueLanguage.text(
+              "Expected PNG image bytes.", "Oczekiwano bajtów obrazu PNG."), details: nil))
+          return
+        }
+        guard mimeType == "image/png" else {
+          result(FlutterError(code: "unsupported_mime",
+            message: SiliqueLanguage.text(
+              "Only PNG images can be copied.", "Można kopiować tylko obrazy PNG."), details: nil))
+          return
+        }
+        // The standard codec delivers Uint8List as FlutterStandardTypedData;
+        // accepting Data as well keeps the handler robust across codecs.
+        let typed = arguments["bytes"] as? FlutterStandardTypedData
+        let raw = arguments["bytes"] as? Data
+        guard let data = typed?.data ?? raw else {
+          result(FlutterError(code: "invalid_arguments",
+            message: SiliqueLanguage.text(
+              "Expected PNG image bytes.", "Oczekiwano bajtów obrazu PNG."), details: nil))
+          return
+        }
+        if let failure = SiliqueImageClipboard.write(data) {
+          result(FlutterError(code: failure,
+            message: SiliqueImageClipboard.errorMessage(failure), details: nil))
+        } else {
+          result(nil)
+        }
+      default:
+        result(FlutterMethodNotImplemented)
       }
     }
 
