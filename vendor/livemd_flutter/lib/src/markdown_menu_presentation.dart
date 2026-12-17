@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 typedef MarkdownSelectionToolbarBuilder = Widget Function(
   BuildContext context,
   TextSelectionToolbarAnchors anchors,
-  List<ContextMenuButtonItem> items,
-);
+  List<ContextMenuButtonItem> items, {
+  EditableTextState? editable,
+});
 typedef MarkdownMenuEntryBuilder = PopupMenuEntry<Object> Function(
   BuildContext context,
   Object value,

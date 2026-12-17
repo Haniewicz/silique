@@ -278,17 +278,28 @@ class SiliqueChoice<T> extends StatelessWidget {
 Widget siliqueSelectionToolbar(
   BuildContext context,
   TextSelectionToolbarAnchors anchors,
-  List<ContextMenuButtonItem> items,
-) => SiliqueSelectionToolbar(anchors: anchors, buttonItems: items);
+  List<ContextMenuButtonItem> items, {
+  EditableTextState? editable,
+}) => SiliqueSelectionToolbar(
+  anchors: anchors,
+  buttonItems: items,
+  editable: editable,
+);
 
 class SiliqueSelectionToolbar extends StatefulWidget {
   const SiliqueSelectionToolbar({
     super.key,
     required this.anchors,
     required this.buttonItems,
+    this.editable,
   });
   final TextSelectionToolbarAnchors anchors;
   final List<ContextMenuButtonItem> buttonItems;
+
+  /// The field whose selection this toolbar belongs to. Used to keep the
+  /// keyboard hidden while the selection is adjusted; optional so a synthetic
+  /// toolbar can be built without a field.
+  final EditableTextState? editable;
 
   // Material's TextSelectionToolbar lays its children out as one horizontal
   // strip clamped to a single row of 44px, which hid every row of this
@@ -343,14 +354,8 @@ bool get _supportsSoftwareKeyboard => switch (defaultTargetPlatform) {
 class _SelectionKeyboardGuard {
   static EditableTextState? _editable;
 
-  static void arm() {
-    if (!_supportsSoftwareKeyboard) {
-      return;
-    }
-    final focus = FocusManager.instance.primaryFocus;
-    final editable = focus?.context
-        ?.findAncestorStateOfType<EditableTextState>();
-    if (editable == null || identical(editable, _editable)) {
+  static void arm(EditableTextState editable) {
+    if (!_supportsSoftwareKeyboard || identical(editable, _editable)) {
       return;
     }
     _disarm();
@@ -414,16 +419,19 @@ class _SiliqueSelectionToolbarState extends State<SiliqueSelectionToolbar> {
   /// a selection handle, Flutter removes the toolbar (`SelectionOverlay
   /// .showMagnifier` -> `hideToolbar`), which would run [dispose]; restoring
   /// the keyboard there pops it back up mid-drag. So the toolbar never shows
-  /// the keyboard again — it stays hidden until the user taps back into the
-  /// field.
+  /// the keyboard again — it stays hidden until the selection collapses or the
+  /// field loses focus (for example a tap in the field), which disarms the
+  /// guard and lets a normal tap open the keyboard.
   void _scheduleHideKeyboard() {
     if (_keyboardHidden) {
       return;
     }
     _keyboardHidden = true;
-    _SelectionKeyboardGuard.arm();
+    final editable = widget.editable;
+    if (editable != null) {
+      _SelectionKeyboardGuard.arm(editable);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _SelectionKeyboardGuard.arm();
       if (!mounted) {
         return;
       }
@@ -472,11 +480,9 @@ class _SiliqueSelectionToolbarState extends State<SiliqueSelectionToolbar> {
     // A visible selection menu with the keyboard already hidden must keep it
     // hidden while the handles are adjusted (the framework would show it again
     // on every drag update). Arm the guard here as well as when we hide.
-    if (hasSelection && viewInsetsBottom == 0) {
-      _SelectionKeyboardGuard.arm();
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _SelectionKeyboardGuard.arm(),
-      );
+    final editable = widget.editable;
+    if (hasSelection && viewInsetsBottom == 0 && editable != null) {
+      _SelectionKeyboardGuard.arm(editable);
     }
 
     final double availableAbove = effTop - gapAbove - visibleTop;
@@ -653,4 +659,5 @@ Widget siliqueTextContextMenu(
     redoLabel: tr('Ponów', 'Redo'),
     deleteLabel: tr('Usuń', 'Delete'),
   ),
+  editable: editable,
 );

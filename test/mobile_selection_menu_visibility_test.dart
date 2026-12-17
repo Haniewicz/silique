@@ -266,23 +266,18 @@ void main() {
 
       // The second move actually changes the selection. Flutter's
       // `EditableText._handleSelectionChanged` calls `requestKeyboard()` for
-      // `SelectionChangedCause.drag` and sends `TextInput.show`; the guard must
-      // hide the keyboard again so it is not left visible after the update.
+      // `SelectionChangedCause.drag`, so a `TextInput.show` may appear here;
+      // the guard must hide the keyboard again instead of leaving it visible.
+      // (Do not assert that the framework's show happens: if Flutter ever stops
+      // requesting it on drag, the requirement is still met.)
       await drag.moveBy(const Offset(0, -40));
       await tester.pump();
-      expect(
-        calls.where((c) => c.method == 'TextInput.show'),
-        isNotEmpty,
-        reason:
-            'setup: Flutter requests the keyboard on a drag selection change; '
-            'the guard must counteract it',
-      );
       expect(
         keyboardVisible,
         isFalse,
         reason:
-            'after the drag update the keyboard must be hidden again, not left '
-            'visible by the framework requestKeyboard',
+            'after the drag update the keyboard must be hidden, not left '
+            'visible by a framework requestKeyboard',
       );
 
       await drag.up();
@@ -302,9 +297,22 @@ void main() {
 
       // A normal tap that collapses the selection must still open the keyboard:
       // the guard has to disarm itself, not suppress the keyboard forever.
+      // Pick a spot inside the field but outside the menu; the card can move
+      // between layouts, so derive it from the actual rects instead of a magic
+      // offset.
       final fieldRect = tester.getRect(field);
+      final menuRect = tester.getRect(find.byType(SiliqueMenuSurface));
+      final double aboveMenu = menuRect.top - fieldRect.top;
+      final Offset tapPoint = aboveMenu >= 16
+          ? Offset(fieldRect.center.dx, fieldRect.top + aboveMenu / 2)
+          : Offset(fieldRect.center.dx, menuRect.bottom + 16);
+      expect(
+        menuRect.contains(tapPoint),
+        isFalse,
+        reason: 'the test tap must land outside the menu card',
+      );
       calls.clear();
-      await tester.tapAt(Offset(fieldRect.center.dx, fieldRect.top + 20));
+      await tester.tapAt(tapPoint);
       await tester.pumpAndSettle();
       expect(
         state.textEditingValue.selection.isCollapsed,

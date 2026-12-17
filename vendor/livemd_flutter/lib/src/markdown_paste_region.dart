@@ -387,6 +387,7 @@ Widget markdownPasteContextMenu(
       context,
       editable.contextMenuAnchors,
       items,
+      editable: editable,
     );
   }
   return AdaptiveTextSelectionToolbar.buttonItems(
