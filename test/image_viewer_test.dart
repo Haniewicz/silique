@@ -574,7 +574,10 @@ void main() {
         '![bitmap](data:image/bmp;base64,${base64Encode(bmp)})\n\nParagraph',
       );
       await mount(tester, repo, desktop: true);
-      await openNote(tester, repo.notes[repo.vaults.single.id]!.values.single.id);
+      await openNote(
+        tester,
+        repo.notes[repo.vaults.single.id]!.values.single.id,
+      );
       await _waitForInlineImage(tester);
       final inline = _inlineImage<MemoryImage>();
       await tester.ensureVisible(inline);

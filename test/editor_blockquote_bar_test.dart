@@ -89,7 +89,9 @@ void main() {
     expect(find.text('\u258F'), findsNothing);
 
     // Line starts: 0, 13, 27; body line height is 14 * 1.5 = 21.
-    final bars = [for (final start in [0, 13, 27]) barRect(tester, start)];
+    final bars = [
+      for (final start in [0, 13, 27]) barRect(tester, start),
+    ];
     for (final bar in bars) {
       expect(bar.height, closeTo(21, 0.6));
       expect(bar.width, closeTo(2.5, 0.01));

@@ -113,7 +113,10 @@ void main() {
       expect(menus.single.$2, 'Alt inline');
       expect((menus.single.$3 - center).distance, lessThan(1.5));
       expect(taps, isEmpty);
-      expect(controller.selection, const TextSelection.collapsed(offset: caret));
+      expect(
+        controller.selection,
+        const TextSelection.collapsed(offset: caret),
+      );
 
       await tester.tapAt(center, kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
@@ -156,6 +159,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
     },
-    variant: TargetPlatformVariant({TargetPlatform.linux, TargetPlatform.macOS}),
+    variant: TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+    }),
   );
 }

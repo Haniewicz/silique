@@ -50,7 +50,9 @@ Future<LiveMarkdownController> mountEditor(
   await tester.pumpWidget(
     MaterialApp(
       theme: siliqueTheme(),
-      home: Scaffold(body: LiveMarkdownEditor(controller: controller, theme: _theme)),
+      home: Scaffold(
+        body: LiveMarkdownEditor(controller: controller, theme: _theme),
+      ),
     ),
   );
   await tester.pumpAndSettle();
