@@ -12,6 +12,7 @@ import 'package:http/testing.dart';
 import 'package:livemd_flutter/livemd_flutter.dart';
 import 'package:silique/core/models.dart';
 import 'package:silique/main.dart';
+import 'package:silique/ui/home.dart' show HomeScreen;
 import 'package:silique/services/api.dart';
 import 'package:silique/services/notebook.dart';
 import 'package:silique/storage/native_storage.dart';
@@ -892,4 +893,40 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('typing does not rebuild the whole workspace', (tester) async {
+    final repo = (await tester.runAsync(seed))!;
+    await mount(tester, repo, const Size(1380, 880));
+    await tester.tap(card(repo, 'Delta'));
+    await tester.pumpAndSettle();
+    final body = find.byKey(const ValueKey('livemd-document-field'));
+    await tester.showKeyboard(body);
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(body);
+    final controller = field.controller!;
+    controller.selection = TextSelection.collapsed(
+      offset: controller.text.length,
+    );
+    await tester.pumpAndSettle();
+
+    var homeBuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      if (element.widget is HomeScreen) homeBuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    final before = controller.text;
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: '$before!',
+        selection: TextSelection.collapsed(offset: before.length + 1),
+      ),
+    );
+    await tester.pump();
+    debugOnRebuildDirtyWidget = previous;
+    expect(controller.text, '$before!');
+    expect(homeBuilds, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
