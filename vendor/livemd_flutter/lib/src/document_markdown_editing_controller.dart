@@ -1083,12 +1083,10 @@ class _DocumentProjectionBuilder {
         _appendText(markerStart + marker.length, prefix.end, lineStyle);
         break;
       case MarkdownLineKind.blockquote:
-        _result.add(
-          TextSpan(
-            text: '▏',
-            style: lineStyle.copyWith(color: quoteColor),
-          ),
-        );
+        // Silique: draw the quote rule instead of the U+258F glyph, which
+        // Inter and RobotoMono do not contain and which therefore fell back
+        // to a platform font with uncontrolled metrics on Linux.
+        _result.add(_blockquoteBar(line, markerStart, lineStyle));
         _appendText(markerStart + 1, prefix.end, lineStyle);
         break;
       default:
@@ -1125,6 +1123,56 @@ class _DocumentProjectionBuilder {
       ),
     );
     _appendText(prefix.start + 1, prefix.end, syntaxStyle);
+  }
+
+  /// Replaces the single `>` source character with a drawn vertical rule.
+  ///
+  /// The placeholder is exactly as wide as the `>` glyph and as tall as the
+  /// line, so revealing the source (`>` plus the following space) keeps the
+  /// content at the same x position and consecutive quote lines form one
+  /// continuous bar.
+  WidgetSpan _blockquoteBar(
+    MarkdownLineNode line,
+    int markerStart,
+    TextStyle style,
+  ) {
+    // The text engine wraps every WidgetSpan child in an auto-scaling box using
+    // the surrounding text scale, so size the bar in unscaled units: the
+    // framework produces the scaled line height and column width. Scaling here
+    // as well would make the placeholder taller than the text row.
+    final fontSize = style.fontSize ?? 16;
+    final lineHeight = fontSize * (style.height ?? 1.2);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: source.substring(markerStart, markerStart + 1),
+        style: style,
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final columnWidth = painter.width;
+    painter.dispose();
+    const barWidth = 2.5;
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: columnWidth.isFinite && columnWidth > barWidth
+              ? columnWidth
+              : barWidth,
+          height: lineHeight,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              key: ValueKey('quote-bar-${line.fullRange.start}'),
+              width: barWidth,
+              height: lineHeight,
+              child: ColoredBox(color: quoteColor),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   WidgetSpan _taskWidget(
