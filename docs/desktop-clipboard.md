@@ -201,5 +201,6 @@ Not verified on this host (no macOS/Windows/GTK4 build or real clipboard):
   fork, so its real build still has to be made with `tool/build_linux_gtk4.sh`.
 - Compiling the Windows runner (no MSVC/Windows SDK) and the macOS runner (no
   Xcode/Swift). Real clipboard round-trips on any platform.
-- Dart-side desktop wiring, limits, and fallback (implemented in the image
-  worker's change, not here).
+- The Dart-side payload validation, size limits and text fallback, the
+  full-screen viewer and the Copy menu are covered by the widget tests; only
+  the native round-trips remain unverified on this host.
