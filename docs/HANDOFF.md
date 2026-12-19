@@ -1,3 +1,80 @@
+# Silique 0.2.74+83 — release published
+
+2026-12-19, on the owner instruction ("Nadal jest problem, gdzie zaznaczenie checkboxa, przesuwa focus na dół notatki. Napraw to i wydaj release."), [Silique 0.2.74](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.74)
+was published: seven installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4
+packages) plus `SHA256SUMS.txt`; both signed update feeds point at build 83. Source code for
+every package: `1618c2113637c645adb25a7511a0c1eb925608b5` (`main`, 0.2.74+83). Scope and notes: [0.2.74](0.2.74.md).
+
+Scope: task checkbox focus and scroll. The 0.2.73 fix only covered fast taps and missed
+two gesture-arena paths. On desktop a slow mouse click (button held >= ~100 ms) let the
+enclosing text field's selection recognizer fire its `onTapDown` after `kPressTimeout`
+(100 ms); `selectPosition` then focused the field and scheduled an animated reveal of the
+caret at the end of the note. On Android holding a checkbox for >= ~500 ms let the field's
+long-press word selection win, focusing the field and revealing the end caret while the
+checkbox did not toggle. The task checkbox now claims the pointer on pointer-down (precise
+pointers everywhere and every pointer kind on desktop, so a touch on desktop is covered);
+mobile touch stays in the normal gesture arena so a drag that starts on a checkbox still
+scrolls the note. A touch-only long-press recognizer toggles the checkbox once instead of
+selecting a word. Accessibility keeps a single `tap` semantics action: the outer
+`Semantics` node owns it and the gesture detector's own semantics are excluded. Tradeoff:
+on desktop a drag starting exactly on the checkbox marker (about 18 px) is claimed by the
+toggle target and cannot start a text selection or drag-scroll; wheel scroll, right click,
+menus and keyboard are unaffected. Unchanged: actions and menus, selection handling,
+protocol, encryption, sync, revision format, server, signing and desktop update channels.
+`versionCode` is 83.
+
+Orchestration: mode 2 (worker + reviewer, both `deepseek-official/deepseek-v4-pro`).
+Worker `7a27089` added the custom tap recognizer and the touch-only long-press recognizer
+plus four vendor regressions. Independent review round 1: **APPROVE WITH FIXES** with two
+majors (the custom recognizer type lost the `tap` semantics action; touch on desktop still
+hit the field's tap-down path) and minors (formatting, missing vendor note, missing
+macOS/Windows/touch/semantics/Home-level tests). Lead fixed these in `0f51640`: the outer
+`Semantics` `onTap` plus `excludeFromSemantics`, the platform-aware pointer claim, and the
+extra tests including `test/checkbox_home_scroll_test.dart`. Review round 2: **APPROVE**,
+no blockers (one node per checkbox with `tap` and no `longPress`; desktop touch and mobile
+drag verified; related suites green). Reports: `.tools/0.2.74-review.md` and
+`.tools/0.2.74-review-2.md`.
+
+Runs: macOS/Android `50491233348`, Windows `50491236470`, Linux GTK4 `50491239513`,
+Android Play AAB `50491242276`, signed preparation `50495360307`, publication
+`50495580056` — all `success`. Candidate draft `candidate-0.2.74-83` carried the seven
+installers; `collect` verified provenance and Linux sums; the signed preparation and
+publication workflows succeeded. `latest.json` advertises 0.2.74/83 and its signature was
+verified with the shipped `tool/check_update_feed.dart`; `appcast.xml` advertises build 83;
+the APK is versionCode 83 / versionName 0.2.74 and verifies with `d6d285cb…18ea9b`; an
+anonymous DMG download answers `200`; all seven installer digests match `SHA256SUMS.txt`.
+Google Play: the AAB from run `50491242276` (package `pl.silique.app`, versionCode 83,
+versionName 0.2.74, upload-key certificate `fa1b2470…505e`, SHA-256 `2bda9f72979c387fe69ce386e82c777e30ff259cae581e4a8da63e1b2f33efa2`,
+67 144 316 B) was uploaded through the Play Developer API to **Closed testing (`alpha`)**
+as release `0.2.74` (status `completed`) on 2026-12-19. Read-back: `alpha` lists
+versionCode 83 `completed`; the bundle list contains 83 with the same SHA-256; `internal`
+stays at 79. `edits.testers` exposes only Google Groups, so the tester list is managed in
+the Play Console. Play review/availability of the new alpha build was not observable from
+here.
+
+Evidence: `silique preflight 1618c211` -> **PREFLIGHT OK** (`+1472 ~46`, analyze clean; log
+`artifacts/preflight-0.2.74.log`). New regressions: `test/editor_task_toggle_scroll_test.dart`
+(18: slow mouse on Linux/macOS/Windows, focused and unfocused; slow desktop touch on the
+same three platforms; Android long press; Android touch drag; a11y tap action) and
+`test/checkbox_home_scroll_test.dart` (Home/SiliqueApp slow mouse on Linux and long press
+on Android, including autosave). RED without the fix: three failures (slow mouse
+unfocused/focused Linux and Android long press); GREEN after. Related suites
+`editor_mobile_markdown`, `mobile_selection_handle`, `image_viewer` and `home_language`
+green; `dart format --output=none --set-exit-if-changed` on the changed files exits 0.
+
+Known limitations: no physical Android/IME or 120 Hz testing; macOS and Windows were
+verified by CI builds, widget-test platform variants and the shared desktop gesture path,
+not by a person on those systems; the Home-level tests run in the widget harness with a
+synthetic slow gesture; the accessibility labels remain the generic "Completed task" /
+"Incomplete task" for every checkbox (pre-existing; no task number). The server was not
+touched by this release.
+
+Post-release docs: `docs/0.2.74.md` (publication evidence), this HANDOFF entry and the
+`docs/releases.md` pointer. The release artifacts were built from `1618c21`; these
+docs-only commits came afterwards.
+
+---
+
 # Silique 0.2.73+82 — release published
 
 2026-12-17, on the owner instruction ("Popraw i zrób release gh + sklep play"), [Silique 0.2.73](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.73)
