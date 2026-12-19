@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livemd_flutter/livemd_flutter.dart';
@@ -209,5 +210,196 @@ void main() {
       TargetPlatform.android,
       TargetPlatform.macOS,
     }),
+  );
+
+  testWidgets(
+    'a slow mouse click toggles an unfocused checkbox without moving scroll, focus or selection',
+    (tester) async {
+      final text = tallNote();
+      final controller = LiveMarkdownController(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      final toggles = <(SourceRange, bool)>[];
+      final scroll = await mountTallNote(
+        tester,
+        controller,
+        onTaskToggle: (range, checked) => toggles.add((range, checked)),
+      );
+      expect(scroll.offset, 0);
+      expect(scroll.position.maxScrollExtent, greaterThan(1000));
+      expect(
+        controller.selection,
+        TextSelection.collapsed(offset: text.length),
+      );
+      expect(documentEditable(tester).widget.focusNode.hasFocus, isFalse);
+
+      final checkbox = find.byKey(const ValueKey('task-0'));
+      final center = tester.getCenter(checkbox);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: center);
+      addTearDown(mouse.removePointer);
+      await mouse.down(center);
+      await tester.pump(const Duration(milliseconds: 150));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      expect(controller.text, startsWith('- [x] task 0\n'));
+      expect(toggles, hasLength(1));
+      expect(
+        scroll.offset,
+        0,
+        reason: 'a slow click must not jump to the caret',
+      );
+      expect(
+        controller.selection,
+        TextSelection.collapsed(offset: text.length),
+        reason: 'a slow click preserves the document selection',
+      );
+      expect(
+        documentEditable(tester).widget.focusNode.hasFocus,
+        isFalse,
+        reason: 'a slow click must not steal focus',
+      );
+      expect(documentEditable(tester).widget.controller.text, controller.text);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
+  testWidgets(
+    'a slow mouse click with focus already in the field does not reveal the off-screen caret',
+    (tester) async {
+      final text = tallNote();
+      final controller = LiveMarkdownController(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      final scroll = await mountTallNote(tester, controller);
+      await tester.showKeyboard(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      await scrollToTop(tester, scroll);
+      expect(documentEditable(tester).widget.focusNode.hasFocus, isTrue);
+      expect(scroll.offset, 0);
+      expect(
+        controller.selection,
+        TextSelection.collapsed(offset: text.length),
+      );
+
+      final checkbox = find.byKey(const ValueKey('task-0'));
+      final center = tester.getCenter(checkbox);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: center);
+      addTearDown(mouse.removePointer);
+      await mouse.down(center);
+      await tester.pump(const Duration(milliseconds: 150));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      expect(controller.text, startsWith('- [x] task 0\n'));
+      expect(scroll.offset, 0);
+      expect(
+        controller.selection,
+        TextSelection.collapsed(offset: text.length),
+      );
+      expect(
+        documentEditable(tester).widget.focusNode.hasFocus,
+        isTrue,
+        reason: 'an already focused field keeps its focus',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
+  testWidgets(
+    'a long press on a checkbox toggles it without moving scroll, focus or selection',
+    (tester) async {
+      final text = tallNote();
+      final controller = LiveMarkdownController(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      final toggles = <(SourceRange, bool)>[];
+      final scroll = await mountTallNote(
+        tester,
+        controller,
+        onTaskToggle: (range, checked) => toggles.add((range, checked)),
+      );
+      expect(scroll.offset, 0);
+      expect(scroll.position.maxScrollExtent, greaterThan(1000));
+      expect(documentEditable(tester).widget.focusNode.hasFocus, isFalse);
+
+      final center = tester.getCenter(find.byKey(const ValueKey('task-0')));
+      final gesture = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(controller.text, startsWith('- [x] task 0\n'));
+      expect(toggles, hasLength(1));
+      expect(
+        scroll.offset,
+        0,
+        reason: 'a long press must not jump to the caret',
+      );
+      expect(
+        controller.selection,
+        TextSelection.collapsed(offset: text.length),
+        reason: 'a long press preserves the document selection',
+      );
+      expect(
+        documentEditable(tester).widget.focusNode.hasFocus,
+        isFalse,
+        reason: 'a long press must not steal focus',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'a touch drag starting on a checkbox still scrolls the note without toggling',
+    (tester) async {
+      final text = tallNote();
+      final controller = LiveMarkdownController(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      final scroll = await mountTallNote(tester, controller);
+      expect(scroll.offset, 0);
+      expect(scroll.position.maxScrollExtent, greaterThan(1000));
+
+      await tester.drag(
+        find.byKey(const ValueKey('task-0')),
+        const Offset(0, -80),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        scroll.offset,
+        greaterThan(0),
+        reason: 'a drag on a checkbox must scroll the note',
+      );
+      expect(
+        controller.text,
+        startsWith('- [ ] task 0\n'),
+        reason: 'a drag must not toggle the checkbox',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 }

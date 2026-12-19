@@ -190,6 +190,27 @@ typedef LiveMarkdownAudioBuilder = Widget Function(
   String alt,
 );
 
+/// A tap recognizer for task checkboxes that claims precise pointers as soon
+/// as they are pressed.
+///
+/// The enclosing text field wraps its editable in a
+/// [TextSelectionGestureDetector] whose [BaseTapAndDragGestureRecognizer] fires
+/// `onTapDown` after [kPressTimeout] (100 ms), placing and revealing the caret.
+/// That happens even when the pointer ends up toggling a checkbox, so a slow
+/// click (button held >= ~100 ms) scrolled the note to the caret. Winning the
+/// arena on pointer-down rejects the field recognizer before its deadline and
+/// keeps the pointer on the checkbox. Touch pointers stay in the normal arena
+/// so a vertical drag that starts on a checkbox can still scroll the document.
+class _TaskTapGestureRecognizer extends TapGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    if (event.kind != PointerDeviceKind.touch) {
+      resolve(GestureDisposition.accepted);
+    }
+  }
+}
+
 /// Projects one lossless Markdown source into a continuously editable span
 /// tree. Every projected replacement occupies the same number of UTF-16 source
 /// positions as the text it represents, so Flutter's native selection and IME
@@ -1213,10 +1234,33 @@ class _DocumentProjectionBuilder {
             onPointerDown: (_) => onTaskPointerDown?.call(line),
             onPointerUp: (_) => onTaskPointerUp?.call(),
             onPointerCancel: (_) => onTaskPointerUp?.call(),
-            child: GestureDetector(
+            child: RawGestureDetector(
               key: ValueKey('task-${line.fullRange.start}'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => onTaskInteraction?.call(line),
+              gestures: <Type, GestureRecognizerFactory>{
+                _TaskTapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<_TaskTapGestureRecognizer>(
+                      () => _TaskTapGestureRecognizer(),
+                      (_TaskTapGestureRecognizer instance) {
+                        instance.onTap = () => onTaskInteraction?.call(line);
+                      },
+                    ),
+                // A long press on a checkbox (Android touch, held >= ~500 ms)
+                // must win over the field's word-selection long press instead
+                // of selecting a word and jumping to the caret.
+                LongPressGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                      () => LongPressGestureRecognizer(
+                        supportedDevices: const <PointerDeviceKind>{
+                          PointerDeviceKind.touch,
+                        },
+                      ),
+                      (LongPressGestureRecognizer instance) {
+                        instance.onLongPress = () =>
+                            onTaskInteraction?.call(line);
+                      },
+                    ),
+              },
               child: SizedBox(
                 height: hitHeight,
                 child: Row(
