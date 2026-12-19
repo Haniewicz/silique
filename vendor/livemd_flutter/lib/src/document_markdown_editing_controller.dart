@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -24,8 +25,11 @@ typedef MarkdownBlockInteraction = void Function(MarkdownBlock block);
 
 /// Receives an image destination, its Markdown alt text, and the pointer's
 /// global position when a rendered image is right-clicked (secondary tap).
-typedef MarkdownImageContextMenu =
-    void Function(String destination, String alt, Offset globalPosition);
+typedef MarkdownImageContextMenu = void Function(
+  String destination,
+  String alt,
+  Offset globalPosition,
+);
 
 enum CalloutEditingField { title, body }
 
@@ -190,8 +194,8 @@ typedef LiveMarkdownAudioBuilder = Widget Function(
   String alt,
 );
 
-/// A tap recognizer for task checkboxes that claims precise pointers as soon
-/// as they are pressed.
+/// A tap recognizer for task checkboxes that claims a pointer as soon as it
+/// is pressed on desktop and for precise pointers everywhere.
 ///
 /// The enclosing text field wraps its editable in a
 /// [TextSelectionGestureDetector] whose [BaseTapAndDragGestureRecognizer] fires
@@ -200,12 +204,18 @@ typedef LiveMarkdownAudioBuilder = Widget Function(
 /// click (button held >= ~100 ms) scrolled the note to the caret. Winning the
 /// arena on pointer-down rejects the field recognizer before its deadline and
 /// keeps the pointer on the checkbox. Touch pointers stay in the normal arena
-/// so a vertical drag that starts on a checkbox can still scroll the document.
+/// on mobile so a vertical drag that starts on a checkbox can still scroll the
+/// document; on desktop all pointer kinds are claimed because a touch click
+/// there takes the same desktop selection path.
 class _TaskTapGestureRecognizer extends TapGestureRecognizer {
   @override
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
-    if (event.kind != PointerDeviceKind.touch) {
+    final desktop =
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows;
+    if (event.kind != PointerDeviceKind.touch || desktop) {
       resolve(GestureDisposition.accepted);
     }
   }
@@ -1228,6 +1238,10 @@ class _DocumentProjectionBuilder {
         checked: checked,
         button: true,
         label: checked ? 'Completed task' : 'Incomplete task',
+        // The custom tap recognizer is not registered under the exact
+        // TapGestureRecognizer type RawGestureDetector inspects for semantics,
+        // so expose the tap action on the outer node (as GestureDetector did).
+        onTap: () => onTaskInteraction?.call(line),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Listener(
@@ -1237,19 +1251,27 @@ class _DocumentProjectionBuilder {
             child: RawGestureDetector(
               key: ValueKey('task-${line.fullRange.start}'),
               behavior: HitTestBehavior.opaque,
+              // Semantics is owned by the outer node above: the only action is
+              // tap, exactly like the previous GestureDetector. Keeping the
+              // long-press recognizer out of semantics avoids exposing a second
+              // non-standard action for the same toggle.
+              excludeFromSemantics: true,
               gestures: <Type, GestureRecognizerFactory>{
                 _TaskTapGestureRecognizer:
-                    GestureRecognizerFactoryWithHandlers<_TaskTapGestureRecognizer>(
-                      () => _TaskTapGestureRecognizer(),
-                      (_TaskTapGestureRecognizer instance) {
-                        instance.onTap = () => onTaskInteraction?.call(line);
-                      },
-                    ),
+                    GestureRecognizerFactoryWithHandlers<
+                      _TaskTapGestureRecognizer
+                    >(() => _TaskTapGestureRecognizer(), (
+                      _TaskTapGestureRecognizer instance,
+                    ) {
+                      instance.onTap = () => onTaskInteraction?.call(line);
+                    }),
                 // A long press on a checkbox (Android touch, held >= ~500 ms)
                 // must win over the field's word-selection long press instead
                 // of selecting a word and jumping to the caret.
                 LongPressGestureRecognizer:
-                    GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                    GestureRecognizerFactoryWithHandlers<
+                      LongPressGestureRecognizer
+                    >(
                       () => LongPressGestureRecognizer(
                         supportedDevices: const <PointerDeviceKind>{
                           PointerDeviceKind.touch,

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livemd_flutter/livemd_flutter.dart';
 import 'package:silique/ui/theme.dart';
@@ -267,7 +268,11 @@ void main() {
       scroll.dispose();
       controller.dispose();
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    variant: TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
   );
 
   testWidgets(
@@ -315,7 +320,11 @@ void main() {
       scroll.dispose();
       controller.dispose();
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    variant: TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
   );
 
   testWidgets(
@@ -401,5 +410,96 @@ void main() {
       controller.dispose();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'a slow touch click on a checkbox on desktop keeps scroll, focus and selection',
+    (tester) async {
+      final text = tallNote();
+      final controller = LiveMarkdownController(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      final toggles = <(SourceRange, bool)>[];
+      final scroll = await mountTallNote(
+        tester,
+        controller,
+        onTaskToggle: (range, checked) => toggles.add((range, checked)),
+      );
+      expect(scroll.offset, 0);
+      expect(scroll.position.maxScrollExtent, greaterThan(1000));
+      expect(documentEditable(tester).widget.focusNode.hasFocus, isFalse);
+
+      final checkbox = find.byKey(const ValueKey('task-0'));
+      final gesture = await tester.startGesture(tester.getCenter(checkbox));
+      await tester.pump(const Duration(milliseconds: 150));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(controller.text, startsWith('- [x] task 0\n'));
+      expect(toggles, hasLength(1));
+      expect(
+        scroll.offset,
+        0,
+        reason: 'a slow touch click on desktop must not jump to the caret',
+      );
+      expect(
+        controller.selection,
+        TextSelection.collapsed(offset: text.length),
+      );
+      expect(
+        documentEditable(tester).widget.focusNode.hasFocus,
+        isFalse,
+        reason: 'a slow touch click must not steal focus',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      scroll.dispose();
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets(
+    'a task checkbox keeps one tap semantics action and toggles from it',
+    (tester) async {
+      final text = tallNote();
+      final controller = LiveMarkdownController(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      final toggles = <(SourceRange, bool)>[];
+      await mountTallNote(
+        tester,
+        controller,
+        onTaskToggle: (range, checked) => toggles.add((range, checked)),
+      );
+      final semantics = tester.ensureSemantics();
+
+      final node = tester.getSemantics(find.byKey(const ValueKey('task-0')));
+      final data = node.getSemanticsData();
+      expect(data.label, 'Incomplete task');
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      expect(
+        data.hasAction(SemanticsAction.longPress),
+        isFalse,
+        reason: 'semantics keeps the single tap action it had before the fix',
+      );
+      expect(data.flagsCollection.isButton, isTrue);
+
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+
+      expect(controller.text, startsWith('- [x] task 0\n'));
+      expect(toggles, hasLength(1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      semantics.dispose();
+      controller.dispose();
+    },
   );
 }

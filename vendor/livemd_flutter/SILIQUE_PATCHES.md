@@ -176,3 +176,34 @@ Regression coverage: `test/editor_task_toggle_scroll_test.dart`,
 (`editor_rendering`, `editor_mobile_markdown`, `editor_input`, `typing_focus`,
 `typing_growth_regression`, `selection_caret_scroll`, projection/selection
 geometry, link wrap, column width and code block tests).
+
+## Task checkbox gesture ownership (0.2.74)
+
+- Claim task checkbox pointers before the enclosing text field's selection
+  recognizer can run its `onTapDown` at `kPressTimeout` (100 ms). The field's
+  `selectPosition` -> `userUpdateTextEditingValue` -> `_scheduleShowCaretOnScreen`
+  path otherwise revealed the caret at the end of a long note on a slow click
+  (desktop) or a long press (Android). `_TaskTapGestureRecognizer` resolves
+  accepted on pointer-down for precise pointers everywhere and for all pointer
+  kinds on desktop; touch pointers on mobile stay in the normal arena so a drag
+  starting on a checkbox still scrolls the document.
+- A touch-only `LongPressGestureRecognizer` on the checkbox wins over the
+  field's word-selection long press, toggling the task once without moving
+  focus, selection or scroll.
+- Keep the outer `Semantics` node as the only accessibility node for the
+  checkbox (`button`, `checked`, label, tap action) and exclude the gesture
+  detector's semantics: the custom tap recognizer is not registered under the
+  exact `TapGestureRecognizer` type RawGestureDetector inspects. The `onTap`
+  callback is therefore on `Semantics`; the long-press recognizer is not
+  exposed as an extra semantics action.
+- Tradeoff: on desktop with a precise pointer (mouse/trackpad/stylus), a drag
+  starting exactly on the checkbox marker is claimed by the checkbox, so it
+  cannot start a text selection or a drag-scroll; the marker is already an
+  opaque toggle target. Wheel scroll, secondary click, menus and keyboard are
+  unaffected. Touch-scroll on mobile is preserved.
+
+Regression coverage: `test/editor_task_toggle_scroll_test.dart` (slow mouse on
+Linux/macOS/Windows, focused and unfocused; slow desktop touch; Android long
+press; Android touch drag; semantics tap action) and
+`test/checkbox_home_scroll_test.dart` (Home-level slow mouse on Linux and long
+press on Android, including autosave).
