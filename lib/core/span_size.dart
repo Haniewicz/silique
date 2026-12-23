@@ -11,6 +11,11 @@ const maxSpanFontSize = 72.0;
 const defaultBodyFontSize = 16.0;
 
 final _openTag = RegExp(r'<span style="font-size:(\d{1,2}(?:\.\d)?)px">');
+final _spanTag = RegExp(r'<span\b[^>]*>|</span\s*>', caseSensitive: false);
+final _fontSizeDeclaration = RegExp(
+  r'font-size\s*:\s*(\d{1,2}(?:\.\d)?)px',
+  caseSensitive: false,
+);
 
 /// Inline Markdown that carries a font size for exactly one run of text.
 ///
@@ -43,6 +48,46 @@ double? spanFontSizeAt(String text, TextSelection selection) {
   if (open == null) return null;
   if (!text.startsWith(closeSpanFontSizeTag, range.end)) return null;
   return double.tryParse(open.group(1)!);
+}
+
+/// Returns the size of the innermost font-size run covering the start of
+/// [selection] (the caret, when the selection is collapsed), if any.
+///
+/// Every `<span>`/`</span>` pair is matched with a stack, so colour or
+/// highlight spans and nested runs do not end the scan early. Among nested
+/// font-size runs the innermost one wins. A mixed selection is reported at its
+/// start: when it starts outside every font-size run the result is `null` even
+/// if later selected text is formatted. The position directly before a run's
+/// closing tag still counts as inside that run.
+double? spanFontSizeCovering(String text, TextSelection selection) {
+  if (!selection.isValid) return null;
+  final offset = selection.start.clamp(0, text.length);
+  final stack = <({int end, double? fontSize})>[];
+  double? result;
+  var innermostOpenEnd = -1;
+  for (final match in _spanTag.allMatches(text)) {
+    final tag = match.group(0)!;
+    if (!tag.startsWith('</')) {
+      final declaration = _fontSizeDeclaration.firstMatch(tag);
+      stack.add((
+        end: match.end,
+        fontSize: declaration == null
+            ? null
+            : double.tryParse(declaration.group(1)!),
+      ));
+      continue;
+    }
+    if (stack.isEmpty) continue;
+    final open = stack.removeLast();
+    if (open.fontSize == null) continue;
+    if (open.end <= offset && offset <= match.start) {
+      if (open.end >= innermostOpenEnd) {
+        innermostOpenEnd = open.end;
+        result = open.fontSize;
+      }
+    }
+  }
+  return result;
 }
 
 /// Applies an inline font size to exactly [selection].

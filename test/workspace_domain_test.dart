@@ -153,6 +153,66 @@ void main() {
       expect(result.text, contains('\n\n'));
     });
 
+    test(
+      'reports the innermost font-size run covering the selection start',
+      () {
+        const text =
+            'Przed <span style="color:#E53935">'
+            '<span style="font-size:24px">ab'
+            '<span style="font-size:16px">cd</span>ef</span></span> po';
+        double? at(int offset) =>
+            spanFontSizeCovering(text, TextSelection.collapsed(offset: offset));
+        expect(at(text.indexOf('ab') + 1), 24);
+        expect(at(text.indexOf('cd') + 1), 16);
+        expect(at(text.indexOf('ef') + 1), 24);
+        expect(at(text.indexOf('ef') + 2), 24);
+        expect(at(text.indexOf('po') + 1), isNull);
+
+        // Mixed selections follow their start; a partial selection inside a run
+        // still reports that run.
+        expect(
+          spanFontSizeCovering(
+            text,
+            TextSelection(
+              baseOffset: text.indexOf('Przed') + 1,
+              extentOffset: text.indexOf('cd') + 1,
+            ),
+          ),
+          isNull,
+        );
+        expect(
+          spanFontSizeCovering(
+            text,
+            TextSelection(
+              baseOffset: text.indexOf('cd') + 1,
+              extentOffset: text.indexOf('cd') + 2,
+            ),
+          ),
+          16,
+        );
+        expect(
+          spanFontSizeCovering(
+            text,
+            TextSelection(
+              baseOffset: text.indexOf('ab') + 1,
+              extentOffset: text.indexOf('po') + 1,
+            ),
+          ),
+          24,
+        );
+
+        // Unpaired tags are not runs.
+        const broken = '<span style="font-size:24px">abc';
+        expect(
+          spanFontSizeCovering(
+            broken,
+            TextSelection.collapsed(offset: broken.indexOf('abc') + 1),
+          ),
+          isNull,
+        );
+      },
+    );
+
     test('never formats without a selection and clamps the range to 8–72', () {
       expect(
         applySpanFontSize('abc', const TextSelection.collapsed(offset: 1), 12),

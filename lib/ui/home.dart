@@ -2367,7 +2367,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void _syncSpanSizeField() {
     if (_spanSizeFocus.hasFocus) return;
     final size =
-        spanFontSizeAt(_editor.text, _editor.selection) ?? defaultBodyFontSize;
+        spanFontSizeCovering(_editor.text, _editor.selection) ??
+        defaultBodyFontSize;
     final text = formatSpanFontSize(size);
     if (_spanSize.text != text) _spanSize.text = text;
   }

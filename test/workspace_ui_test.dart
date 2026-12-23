@@ -950,6 +950,143 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'the span-size field follows the caret and a partial selection inside a run',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo, const Size(1380, 880));
+      await tester.tap(card(repo, 'Delta'));
+      await tester.pumpAndSettle();
+      await openSourceMode(tester);
+      final source = tester.widget<TextField>(
+        find.byKey(const Key('source-editor')),
+      );
+      source.controller!.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 7,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('span-size')), '24');
+      await tester.tap(find.byKey(const Key('span-size-apply')));
+      await tester.pumpAndSettle();
+      final start = source.controller!.text.indexOf('czwarta');
+      expect(start, greaterThan(0));
+
+      // A caret inside the 24 px word still sits in that run.
+      source.controller!.selection = TextSelection.collapsed(offset: start + 3);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('span-size')))
+            .controller!
+            .text,
+        '24',
+      );
+
+      // So does a partial selection inside the run.
+      source.controller!.selection = TextSelection(
+        baseOffset: start + 1,
+        extentOffset: start + 5,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('span-size')))
+            .controller!
+            .text,
+        '24',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'the span-size field uses the innermost font-size run of nested spans',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo, const Size(1380, 880));
+      await tester.tap(card(repo, 'Delta'));
+      await tester.pumpAndSettle();
+      await openSourceMode(tester);
+      const markup =
+          '<span style="color:#E53935">'
+          '<span style="font-size:24px">ab'
+          '<span style="font-size:16px">cd</span>ef</span></span>';
+      await tester.enterText(find.byKey(const Key('source-editor')), markup);
+      await tester.pumpAndSettle();
+      final source = tester.widget<TextField>(
+        find.byKey(const Key('source-editor')),
+      );
+      String field() => tester
+          .widget<TextField>(find.byKey(const Key('span-size')))
+          .controller!
+          .text;
+
+      // Outer font-size run, still wrapped by a colour span.
+      source.controller!.selection = TextSelection.collapsed(
+        offset: source.controller!.text.indexOf('ab') + 1,
+      );
+      await tester.pumpAndSettle();
+      expect(field(), '24');
+
+      // Nested inner run wins.
+      source.controller!.selection = TextSelection.collapsed(
+        offset: source.controller!.text.indexOf('cd') + 1,
+      );
+      await tester.pumpAndSettle();
+      expect(field(), '16');
+
+      // After the inner run closes, the outer 24 px run applies again.
+      source.controller!.selection = TextSelection.collapsed(
+        offset: source.controller!.text.indexOf('ef') + 1,
+      );
+      await tester.pumpAndSettle();
+      expect(field(), '24');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('undo and redo keep the span-size field in step', (tester) async {
+    final repo = (await tester.runAsync(seed))!;
+    await mount(tester, repo, const Size(1380, 880));
+    await tester.tap(card(repo, 'Delta'));
+    await tester.pumpAndSettle();
+    await openSourceMode(tester);
+    final source = tester.widget<TextField>(
+      find.byKey(const Key('source-editor')),
+    );
+    source.controller!.selection = const TextSelection(
+      baseOffset: 0,
+      extentOffset: 7,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('span-size')), '24');
+    await tester.tap(find.byKey(const Key('span-size-apply')));
+    await tester.pumpAndSettle();
+    String field() => tester
+        .widget<TextField>(find.byKey(const Key('span-size')))
+        .controller!
+        .text;
+    expect(field(), '24');
+
+    await tester.tap(find.byTooltip('Cofnij'));
+    await tester.pumpAndSettle();
+    expect(source.controller!.text, 'czwarta notatka');
+    expect(field(), '16');
+
+    await tester.tap(find.byTooltip('Ponów'));
+    await tester.pumpAndSettle();
+    expect(
+      source.controller!.text,
+      '<span style="font-size:24px">czwarta</span> notatka',
+    );
+    expect(field(), '24');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a bold toolbar action keeps the selection and restores focus', (
     tester,
   ) async {
