@@ -1,3 +1,65 @@
+# Silique 0.2.75+84 — release published
+
+2026-12-23, on the owner instruction ("Popraw renderowanie wielkości czcionki. Domyślnie
+pokazany jest rozmiar 16, ale tekst jest mniejszy. Dopiero po manualnym zaznaczeniu i
+zmienieniu rozmiaru np. o 1 w dół i z powrotem o 1 w górę, ustawia rozmiar na 16. Po
+poprawkach zrób release. Do orkiestracji używaj tylko modelu flash"), [Silique 0.2.75](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.75)
+was published: seven installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4
+packages) plus `SHA256SUMS.txt`; both signed update feeds point at build 84. Source code for
+every package: `30ebe1bc87c6caa095de9115e4d51848da97cdb7` (`main`, 0.2.75+84). Scope and notes:
+[0.2.75](0.2.75.md).
+
+Scope: the editor drew default body and Markdown-source text at 14 px while the toolbar's
+font-size field showed 16 px, so the text only reached 16 after a selection was stepped down
+and back up. Both now use the single `defaultBodyFontSize` of 16 px. The size field follows
+the innermost font-size run covering the selection start, including a collapsed caret, a
+partial selection, and nested or colour-wrapped spans; plain text falls back to 16 px. The
+8–72 px stepper and apply path are unchanged, as are protocol, encryption, sync, storage,
+signing and desktop update channels. `versionCode` is 84.
+
+Orchestration: mode 2 (worker + reviewer, both `deepseek-official/deepseek-flash`). The
+worker's first commit fixed the base size and field sync with tests; review round 1 was
+**APPROVE WITH FIXES** with one major (the broad fallback showed 16 for a caret inside a
+24 px run). The worker added a stack-based span scan in `lib/core/span_size.dart` and
+covering-run tests in a second commit; review round 2 was **APPROVE**. Lead also changed
+the existing selection-caret test's setup from a tap to direct focus: at 16 px the tap's
+cursor handle sat over the subsequent long-press point, so the synthetic gesture never
+reached the editor's selection guard; the guard itself was unchanged and both tests pass.
+
+Runs: macOS/Android `51329837326`, Windows `51329843726`, Linux GTK4 `51329850056`,
+Android Play AAB `51329856848`, signed preparation `51339164774`, publication `51339593153`
+— all `success`. Candidate draft `candidate-0.2.75-84` carried the seven installers;
+`collect` verified provenance and Linux sums; the signed preparation and publication
+workflows succeeded. `latest.json` advertises 0.2.75/84 and its signature was verified
+with the shipped `tool/check_update_feed.dart`; `appcast.xml` advertises build 84; the
+APK is versionCode 84 / versionName 0.2.75 and verifies with `d6d285cb…18ea9b`; an
+anonymous DMG download answers `200`; all seven installer digests match `SHA256SUMS.txt`.
+Google Play: the AAB from run `51329856848` (package `pl.silique.app`, versionCode 84,
+versionName 0.2.75, upload-key certificate `fa1b2470…505e`, SHA-256
+`0e33d28c8509f587edcfe7893d60c5729e4bd51cac4171fd6eabd4d1a3dfd323`, 67 151 236 B) was
+uploaded through the Play Developer API to **Closed testing (`alpha`)** as release `0.2.75`
+(status `completed`) on 2026-12-23. Read-back: `alpha` lists versionCode 84 `completed`;
+the bundle list contains 84 with the same SHA-256; `internal` stays at 79.
+
+Evidence: `silique preflight 30ebe1bc` -> **PREFLIGHT OK** (`+1479 ~46`, analyze clean; log
+`artifacts/preflight-0.2.75.log`). New regressions: three in `test/workspace_ui_test.dart`
+and covering-run cases in `test/workspace_ui_test.dart` / `test/workspace_domain_test.dart`.
+RED without the fix: default live body 14.0 instead of 16, field `24` for plain text,
+stepper 23 instead of 15, and caret/partial selection inside a 24 px run showing 16.
+Related `workspace_ui_test.dart`, `workspace_domain_test.dart` and
+`hidden_notes_home_test.dart` green (69 tests). `dart format --output=none
+--set-exit-if-changed` clean on changed files except one pre-existing legacy formatting
+region in `home.dart`, left untouched. Review: round 1 **APPROVE WITH FIXES**, round 2
+**APPROVE**.
+
+The server was not touched by this release.
+
+Post-release docs: `docs/0.2.75.md` (publication evidence), this HANDOFF entry and the
+`docs/releases.md` pointer. The release artifacts were built from `30ebe1b`; these
+docs-only commits came afterwards.
+
+---
+
 # Silique 0.2.74+83 — release published
 
 2026-12-19, on the owner instruction ("Nadal jest problem, gdzie zaznaczenie checkboxa, przesuwa focus na dół notatki. Napraw to i wydaj release."), [Silique 0.2.74](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.74)
