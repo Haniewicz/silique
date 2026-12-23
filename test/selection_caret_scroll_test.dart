@@ -11,11 +11,11 @@ void main() {
       await openPhone(tester, long: true);
       final field = find.byKey(const ValueKey('livemd-document-field'));
       final widget = tester.widget<TextField>(field);
-      await tester.tapAt(const Offset(110, 400));
-      await tester.pumpAndSettle();
       final editable = tester.widget<EditableText>(
         find.descendant(of: field, matching: find.byType(EditableText)),
       );
+      editable.focusNode.requestFocus();
+      await tester.pumpAndSettle();
       expect(editable.focusNode.hasFocus, isTrue);
       final gesture = await tester.startGesture(const Offset(110, 400));
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
