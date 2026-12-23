@@ -815,6 +815,141 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'default live body and source both render the 16 px shown by the field',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo, const Size(1380, 880));
+      await tester.tap(card(repo, 'Delta'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('span-size')))
+            .controller!
+            .text,
+        '16',
+      );
+
+      // The live body receives 16 px from the editor theme...
+      final editor = tester.widget<LiveMarkdownEditor>(
+        find.byType(LiveMarkdownEditor),
+      );
+      expect(editor.theme!.bodyStyle!.fontSize, 16);
+      // ...and the spans it actually paints carry that size too.
+      final liveSizes = _fontSizes(tester, 'notatka');
+      expect(liveSizes, isNotEmpty);
+      expect(
+        liveSizes.every((size) => size == 16),
+        isTrue,
+        reason: 'live body renders 16 px, got $liveSizes',
+      );
+
+      await openSourceMode(tester);
+      final source = tester.widget<TextField>(
+        find.byKey(const Key('source-editor')),
+      );
+      expect(source.style!.fontSize, 16);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'the span-size field shows 16 for a plain selection after a formatted run',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo, const Size(1380, 880));
+      await tester.tap(card(repo, 'Delta'));
+      await tester.pumpAndSettle();
+      await openSourceMode(tester);
+      final source = tester.widget<TextField>(
+        find.byKey(const Key('source-editor')),
+      );
+      source.controller!.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 7,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('span-size')), '24');
+      await tester.tap(find.byKey(const Key('span-size-apply')));
+      await tester.pumpAndSettle();
+      expect(
+        source.controller!.text,
+        '<span style="font-size:24px">czwarta</span> notatka',
+      );
+
+      // Move to the unformatted word; the field must not keep 24 from the
+      // previous run, because that text renders at the 16 px base size.
+      final start = source.controller!.text.indexOf('notatka');
+      source.controller!.selection = TextSelection(
+        baseOffset: start,
+        extentOffset: start + 'notatka'.length,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('span-size')))
+            .controller!
+            .text,
+        '16',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('span-size steps on a plain selection go 15 then back to 16', (
+    tester,
+  ) async {
+    final repo = (await tester.runAsync(seed))!;
+    await mount(tester, repo, const Size(1380, 880));
+    await tester.tap(card(repo, 'Delta'));
+    await tester.pumpAndSettle();
+    await openSourceMode(tester);
+    final source = tester.widget<TextField>(
+      find.byKey(const Key('source-editor')),
+    );
+    source.controller!.selection = const TextSelection(
+      baseOffset: 0,
+      extentOffset: 7,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('span-size')), '24');
+    await tester.tap(find.byKey(const Key('span-size-apply')));
+    await tester.pumpAndSettle();
+    expect(
+      source.controller!.text,
+      '<span style="font-size:24px">czwarta</span> notatka',
+    );
+
+    // Without a synced field the stepper would step 24 -> 23 -> 24 even
+    // though this plain word renders at the 16 px base size.
+    final start = source.controller!.text.indexOf('notatka');
+    source.controller!.selection = TextSelection(
+      baseOffset: start,
+      extentOffset: start + 'notatka'.length,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('span-size-down')));
+    await tester.pumpAndSettle();
+    expect(
+      source.controller!.text,
+      '<span style="font-size:24px">czwarta</span> '
+      '<span style="font-size:15px">notatka</span>',
+    );
+    await tester.tap(find.byKey(const Key('span-size-up')));
+    await tester.pumpAndSettle();
+    expect(
+      source.controller!.text,
+      '<span style="font-size:24px">czwarta</span> '
+      '<span style="font-size:16px">notatka</span>',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a bold toolbar action keeps the selection and restores focus', (
     tester,
   ) async {

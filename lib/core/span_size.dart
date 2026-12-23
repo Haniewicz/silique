@@ -6,6 +6,10 @@ import 'dart:ui' show TextRange;
 const minSpanFontSize = 8.0;
 const maxSpanFontSize = 72.0;
 
+/// Default size of the editor body text, in logical pixels. Unformatted text
+/// renders at this size and the toolbar's font-size field starts from it.
+const defaultBodyFontSize = 16.0;
+
 final _openTag = RegExp(r'<span style="font-size:(\d{1,2}(?:\.\d)?)px">');
 
 /// Inline Markdown that carries a font size for exactly one run of text.

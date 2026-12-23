@@ -216,8 +216,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   final _find = TextEditingController();
   late final FocusNode _findFocus = FocusNode(onKeyEvent: _findKeyEvent);
   bool _finding = false;
-  final double _fontSize = 14;
-  final _spanSize = TextEditingController(text: '16');
+  final double _fontSize = defaultBodyFontSize;
+  final _spanSize = TextEditingController(
+    text: formatSpanFontSize(defaultBodyFontSize),
+  );
   final _spanSizeFocus = FocusNode();
 
   /// Preset text colors for the toolbar color menu.
@@ -2360,11 +2362,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   /// Mirrors the current selection's font-size run into the toolbar field,
-  /// without overwriting text while the field itself is being edited.
+  /// falling back to the base body size for text without an explicit run.
+  /// Never overwrites the field while it is being edited.
   void _syncSpanSizeField() {
     if (_spanSizeFocus.hasFocus) return;
-    final size = spanFontSizeAt(_editor.text, _editor.selection);
-    if (size == null) return;
+    final size =
+        spanFontSizeAt(_editor.text, _editor.selection) ?? defaultBodyFontSize;
     final text = formatSpanFontSize(size);
     if (_spanSize.text != text) _spanSize.text = text;
   }
