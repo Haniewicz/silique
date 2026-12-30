@@ -3805,6 +3805,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Offset? _swipeStart;
   double _swipeDistance = 0;
+
+  // Raw left-edge swipe tracking. A `Listener` receives every pointer event
+  // regardless of how the gesture arena resolves, so a diagonal start that the
+  // vertical `Scrollable` steals from the horizontal drag recognizer still
+  // reaches this code.
+  int? _edgeSwipePointer;
+  Offset? _edgeSwipeDown;
+
   Widget _navigationSwipe(bool mobile, Widget child) {
     child = Listener(
       onPointerDown: (_) {
@@ -3821,14 +3829,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             platform != TargetPlatform.iOS)) {
       return child;
     }
-    return GestureDetector(
+
+    // The left edge band owns raw-listener detection; the content gesture owns
+    // everything to its right. Keeping the two ranges disjoint means they can
+    // never open the drawer twice for the same gesture.
+    final inset = MediaQuery.systemGestureInsetsOf(context).left;
+    final guard = inset > 32 ? inset : 32;
+    const edgeBand = 64.0;
+    const edgeOpenDistance = 40.0;
+
+    child = GestureDetector(
       key: const Key('navigation-swipe'),
       dragStartBehavior: DragStartBehavior.down,
       onHorizontalDragStart: (details) {
-        final edge = MediaQuery.systemGestureInsetsOf(context).left;
         _swipeStart =
             details.kind == PointerDeviceKind.touch &&
-                details.globalPosition.dx > (edge > 32 ? edge : 32) &&
+                details.globalPosition.dx > guard + edgeBand &&
                 (_editor.selection.isCollapsed || !_mobileEditor)
             ? details.globalPosition
             : null;
@@ -3838,9 +3854,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         if (_swipeStart != null) _swipeDistance += details.delta.dx;
       },
       onHorizontalDragEnd: (details) {
-        if (_swipeStart != null &&
-            _swipeDistance >= 72 &&
-            (details.primaryVelocity ?? 0) >= 0) {
+        // A leftward retrace before release already lowers `_swipeDistance`;
+        // the net distance alone decides, so no positive-velocity check here.
+        if (_swipeStart != null && _swipeDistance >= 72) {
           FocusManager.instance.primaryFocus?.unfocus();
           _scaffold.currentState?.openDrawer();
         }
@@ -3849,6 +3865,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       onHorizontalDragCancel: () => _swipeStart = null,
       child: child,
     );
+
+    child = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if (_edgeSwipePointer != null) return;
+        if (_scaffold.currentState?.isDrawerOpen ?? false) return;
+        if (event.kind != PointerDeviceKind.touch) return;
+        if (event.position.dx < guard || event.position.dx > guard + edgeBand) {
+          return;
+        }
+        if (!(_editor.selection.isCollapsed || !_mobileEditor)) return;
+        _edgeSwipePointer = event.pointer;
+        _edgeSwipeDown = event.position;
+      },
+      onPointerUp: (event) {
+        if (event.pointer != _edgeSwipePointer) return;
+        _edgeSwipePointer = null;
+        final down = _edgeSwipeDown;
+        _edgeSwipeDown = null;
+        if (down == null) return;
+        final dx = event.position.dx - down.dx;
+        final dy = event.position.dy - down.dy;
+        if (dx >= edgeOpenDistance && dx > dy.abs()) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          _scaffold.currentState?.openDrawer();
+        }
+      },
+      onPointerCancel: (event) {
+        if (event.pointer == _edgeSwipePointer) {
+          _edgeSwipePointer = null;
+          _edgeSwipeDown = null;
+        }
+      },
+      child: child,
+    );
+
+    return child;
   }
 
   // ── Sidebar ──────────────────────────────────────────────────────────

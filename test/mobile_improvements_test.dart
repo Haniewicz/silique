@@ -105,10 +105,10 @@ void main() {
       await tester.dragFrom(const Offset(200, 500), const Offset(-150, 0));
       await tester.pumpAndSettle();
       expect(open(), false);
-      await tester.dragFrom(const Offset(90, 500), const Offset(0, -140));
+      await tester.dragFrom(const Offset(150, 500), const Offset(0, -140));
       await tester.pumpAndSettle();
       expect(open(), false);
-      await tester.dragFrom(const Offset(90, 500), const Offset(190, 0));
+      await tester.dragFrom(const Offset(150, 500), const Offset(190, 0));
       await tester.pumpAndSettle();
       expect(open(), true);
     },
@@ -117,6 +117,127 @@ void main() {
       TargetPlatform.iOS,
     }),
   );
+
+  testWidgets(
+    'left-edge swipe opens the drawer on a diagonal start stolen by vertical scroll',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo);
+      bool open() =>
+          tester.state<ScaffoldState>(find.byType(Scaffold).first).isDrawerOpen;
+      // A vertical first move lets the note list win the gesture arena, which
+      // previously starved the horizontal drag; the raw edge listener must
+      // still open on the resulting diagonal net movement.
+      final gesture = await tester.startGesture(const Offset(40, 500));
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump();
+      await gesture.moveBy(const Offset(48, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(open(), true);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'content swipe with a leftward retrace before release still opens',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo);
+      bool open() =>
+          tester.state<ScaffoldState>(find.byType(Scaffold).first).isDrawerOpen;
+      // Net rightward distance (100 - 8 = 92 >= 72) must open the drawer even
+      // though the final -8px retrace makes the release velocity negative
+      // (the removed `primaryVelocity >= 0` guard would reject this).
+      final gesture = await tester.startGesture(const Offset(200, 500));
+      await gesture.moveBy(
+        const Offset(100, 0),
+        timeStamp: const Duration(milliseconds: 40),
+      );
+      await gesture.moveBy(
+        const Offset(-8, 0),
+        timeStamp: const Duration(milliseconds: 48),
+      );
+      await gesture.up(timeStamp: const Duration(milliseconds: 48));
+      await tester.pumpAndSettle();
+      expect(open(), true);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'left-edge swipe opens on a short right flick but not on vertical or left motion',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo);
+      bool open() =>
+          tester.state<ScaffoldState>(find.byType(Scaffold).first).isDrawerOpen;
+      await tester.dragFrom(const Offset(40, 500), const Offset(0, 90));
+      await tester.pumpAndSettle();
+      expect(open(), false);
+      await tester.dragFrom(const Offset(40, 500), const Offset(-60, 0));
+      await tester.pumpAndSettle();
+      expect(open(), false);
+      await tester.dragFrom(const Offset(40, 500), const Offset(44, 0));
+      await tester.pumpAndSettle();
+      expect(open(), true);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'left-edge swipe stays disabled inside the system gesture band',
+    (tester) async {
+      final repo = (await tester.runAsync(seed))!;
+      await mount(tester, repo);
+      bool open() =>
+          tester.state<ScaffoldState>(find.byType(Scaffold).first).isDrawerOpen;
+      await tester.dragFrom(const Offset(2, 500), const Offset(44, 0));
+      await tester.pumpAndSettle();
+      expect(open(), false);
+      await tester.dragFrom(const Offset(20, 500), const Offset(44, 0));
+      await tester.pumpAndSettle();
+      expect(open(), false);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets('left-edge swipe stays disabled while editor text is selected', (
+    tester,
+  ) async {
+    final repo = (await tester.runAsync(seed))!;
+    await mount(tester, repo);
+    final note = repo.notes[repo.vaults.single.id]!.values.last;
+    await tester.tap(find.byKey(Key('note-card-${note.id}')));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('livemd-document-field'));
+    final rect = tester.getRect(field);
+    await tester.longPressAt(Offset(rect.center.dx, rect.top + 80));
+    await tester.pumpAndSettle();
+    final editing = tester.state<EditableTextState>(
+      find.descendant(of: field, matching: find.byType(EditableText)).first,
+    );
+    expect(editing.textEditingValue.selection.isCollapsed, isFalse);
+    bool open() =>
+        tester.state<ScaffoldState>(find.byType(Scaffold).first).isDrawerOpen;
+    await tester.dragFrom(const Offset(40, 500), const Offset(44, 0));
+    await tester.pumpAndSettle();
+    expect(open(), false);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('keyboard leaves search results visible at narrow phone width', (
     tester,
