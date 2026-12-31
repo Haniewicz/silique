@@ -1,3 +1,44 @@
+# Silique 0.2.76+85 — release published
+
+2026-12-31, [Silique 0.2.76](https://github.com/Haniewicz/silique-releases/releases/tag/v0.2.76)
+was published: seven installers (macOS DMG, Android APK, Windows EXE/ZIP, three Linux GTK4
+packages) plus `SHA256SUMS.txt`; both signed update feeds point at build 85. Source code for
+every package: `4e87df067cfbb2231bc8c02e2fa7cfa67b1d56d2` (`main`, 0.2.76+85). Scope and notes:
+[0.2.76](0.2.76.md).
+
+Scope: the left-edge swipe that opens the navigation sidebar on phones was made more
+reliable. The edge band now uses a raw pointer listener instead of relying only on the
+gesture arena, so a slightly diagonal start no longer loses to the vertical note-list
+scroll; a short rightward movement is accepted in the edge band, and a small leftward
+retrace before release no longer cancels a completed swipe. The system gesture band and
+active editor text selection remain protected. Protocol, encryption, sync, storage, signing
+and desktop update channels are unchanged. `versionCode` is 85.
+
+Runs: macOS/Android `52846289025`, Windows `52846294901`, Linux GTK4 `52846300513`,
+Android Play AAB `52846305338`, signed preparation `52870427187`, publication
+`52870767269` — all `success`. Candidate draft `candidate-0.2.76-85` carried the seven
+installers; `collect` verified provenance and Linux sums; the signed preparation and
+publication workflows succeeded. `latest.json` advertises 0.2.76/85 and its signature was
+verified with the shipped `tool/check_update_feed.dart`; `appcast.xml` advertises build 85;
+the APK is versionCode 85 / versionName 0.2.76 and verifies with `d6d285cb…18ea9b`; anonymous
+DMG and APK downloads answer `200`; all seven installer digests match `SHA256SUMS.txt`.
+Google Play: the AAB from run `52846305338` (package `pl.silique.app`, versionCode 85,
+release `0.2.76`, upload-key certificate `fa1b2470…505e`, SHA-256
+`3bcf2858ea9b671f924c2d198ad10e3510442474bfa28c05f6b58bdf304ddf22`, 67 156 419 B) was
+uploaded through the Play Developer API to **Closed testing (`alpha`)** as release `0.2.76`
+(status `completed`) on 2026-12-31. Read-back: `alpha` lists versionCode 85 `completed`;
+the bundle list contains 85 with the same SHA-256; `internal` stays at 79.
+
+Evidence: `silique preflight 4e87df0` -> **PREFLIGHT OK** (`+1488 ~46`, analyze clean; log
+`artifacts/preflight-0.2.76.log`). Regression tests: `test/mobile_improvements_test.dart`
+14/14; related `test/top_pull_dismiss_test.dart` and
+`test/mobile_note_list_scroll_restore_test.dart` 23/23. The release artifacts were built from
+`4e87df0`; these docs-only commits came afterwards.
+
+The server was not touched by this release.
+
+---
+
 # Silique 0.2.75+84 — release published
 
 2026-12-23, on the owner instruction ("Popraw renderowanie wielkości czcionki. Domyślnie
